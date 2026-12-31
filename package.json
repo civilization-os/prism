@@ -1,6 +1,6 @@
 {
   "name": "prism",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Prism — Dynamic, MCP-native requirement modeling, domino scheduling, and verification hub",
   "packageManager": "pnpm@12.21.0",

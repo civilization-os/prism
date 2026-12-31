@@ -9,7 +9,7 @@ SetCompressor /SOLID lzma
 
 !define APP_NAME "Prism"
 !ifndef APP_VERSION
-  !define APP_VERSION "0.2.1"
+  !define APP_VERSION "0.2.2"
 !endif
 !define APP_PUBLISHER "Prism Team"
 !define APP_URL "https://github.com/civilization-os/prism"

@@ -69,7 +69,10 @@ export async function startPrismServer(
   });
   commandsRef = commands;
 
-  const honoApp = createPrismHttpApp(commands, { webDistDir: options.webDistDir });
+  const honoApp = createPrismHttpApp(commands, {
+    webDistDir: options.webDistDir,
+    mediaDir: resolve(dbPath, "..", "media"),
+  });
   const honoListener = getRequestListener(honoApp.fetch);
 
   async function handleMcpRequest(req: IncomingMessage, res: ServerResponse) {

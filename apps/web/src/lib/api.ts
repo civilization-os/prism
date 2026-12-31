@@ -73,6 +73,34 @@ export const prismApi = {
   deleteFeature: (id: string) =>
     request<{ deleted: boolean }>(`/api/features/${id}`, { method: "DELETE" }),
 
+  attachFeatureDemo: (featureId: string, demo: Feature["spec"]["demo"] | null) =>
+    request<{ feature: Feature; demo: Feature["spec"]["demo"] | null; event: TimelineEvent }>(
+      `/api/features/${featureId}/demo`,
+      {
+        method: "POST",
+        body: JSON.stringify({ demo }),
+      },
+    ),
+
+  uploadMediaVideo: async (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch("/api/media/upload", {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `上传失败 (${res.status})`);
+    }
+    return (await res.json()) as {
+      sourceUrl: string;
+      filePath: string;
+      fileName: string;
+      sizeBytes: number;
+    };
+  },
+
   deriveTasksFromGraph: (featureId: string, input: Omit<DeriveTasksFromGraphInput, "featureId">) =>
     request<{ tasks: Task[]; schedule: ScheduleResult; event: TimelineEvent }>(
       `/api/features/${featureId}/derive-tasks`,

@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/civilization-os/prism?style=flat-square&color=1d4ed8)](https://github.com/civilization-os/prism/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/civilization-os/prism/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/civilization-os/prism/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square)](https://www.typescriptlang.org/)
-[![MCP](https://img.shields.io/badge/MCP-Native%2028%20Tools-059669?style=flat-square)](https://modelcontextprotocol.io/)
+[![MCP](https://img.shields.io/badge/MCP-Native%2029%20Tools-059669?style=flat-square)](https://modelcontextprotocol.io/)
 [![Platform](https://img.shields.io/badge/Windows-x64%20NSIS%20Installer-0078d4?style=flat-square)](https://github.com/civilization-os/prism/releases/latest)
 [![License](https://img.shields.io/github/license/civilization-os/prism?style=flat-square)](./LICENSE)
 
@@ -19,47 +19,49 @@
 
 ## 产品定位与边界
 
-Prism 专注研发团队内部从**需求拆解 → 排期演化 → 自动化验证闭环**的核心链路，用**实时交互式 6 维演播室**替代静态 PRD，用**事件溯源多米诺甘特图**替代覆盖式静态排期，并通过 **UI 与 MCP 100% 能力对齐**实现人机无缝协作。
+Prism 专注研发团队内部从**需求拆解 → 业务流与动画演示 → 排期演化 → 自动化验证**的核心链路，用**业务优先的动态数据流与分段 Remotion 动画槽位**替代静态 PRD，用**可回放的依赖排期甘特图**替代覆盖式静态排期，并通过 **UI 与 MCP 100% 能力对齐**实现人机无缝协作。
 
 | 维度 | Prism 专注解决 | 明确不做（Non-Goals） |
 | :--- | :--- | :--- |
-| **需求建模** | `项目 → 主需求 (REQ) → P 级子需求 (P0–P3)` 分层拆解、6 维结构化 Spec 与实时交互演播 | 上游商业需求池、跨部门多级审批流 |
-| **排期演化** | DAG 依赖排期、CPM 关键路径、突发插单物理挤压、What-If 沙盒与延时摄影回放 | 覆盖式静态甘特图、工时考勤/绩效核算 |
-| **验证闭环** | 验证点定义、外部 Agent 证据回流槽、失败自动回流修复任务与版本封板门禁 | 内置测试执行引擎或环境运维（执行交给外部 MCP Agent） |
+| **需求建模** | `项目 → 主需求 (REQ) → P 级子需求 (P0–P3)` 分层拆解、上下游数据流、业务约束与 Remotion 动画槽位 | 上游商业需求池、跨部门多级审批流 |
+| **排期计划** | DAG 依赖排期、CPM 关键路径、临时插单自动顺延、试排预览与变更历史回放 | 覆盖式静态甘特图、工时考勤/绩效核算 |
+| **任务与验证** | 验证点定义、外部 Agent 证据回流槽、失败自动回流修复任务与版本封板门禁 | 内置测试执行/视频渲染引擎（执行与渲染交给外部 MCP Agent） |
 | **协作方式** | 本地优先（SQLite 单文件零配置）、Web/桌面 UI 与标准 MCP Tool 1:1 能力对等 | 下游客户验收门户、绑定特定大模型或 Agent 框架 |
 
 ---
 
 ## 核心特性
 
-### 1. 研发级多层级需求拆解树
+### 1. 研发级多层级需求目录
 * 完整建模 **`项目 (PRJ) → 主需求 (REQ) → 拆解子需求 (P0/P1/P2/P3) → 执行任务 (Task) → 验证点 (Verification)`**。
-* 左侧可折叠需求拆解树支持项目切换、主需求展开/收起与悬停快捷拆解；点击主需求进入**拆解工作台**，支持一行自然语言快速拆解新的 P 级子需求。
+* 左侧可折叠需求目录支持项目切换、主需求展开/收起、快捷拆解，以及全链路**原地二次确认删除**（主需求删除自动级联清理子需求）；点击主需求进入**拆解看板**，支持一行自然语言快速拆解子需求。
 
-### 2. 6 维结构化 Spec & Remotion 演播室
-以统一 JSON Schema（`FeatureSpec`）从 6 个维度消除研发歧义：**① 上游触发**、**② 数据载体与状态机**、**③ 正常/异常流动路径**、**④ 约束安检门与 SLA**、**⑤ 下游落点**、**⑥ 不变量与本期不做（Out-of-Scope）**。
-* **Remotion 6 维演播室（默认）**：60fps 实时时间码、实体状态机跃迁条、编排执行轨道、右侧逐帧增量高亮的 **Live JSON Diff 终端**（`+ ADD` / `~ MOD` / `- DEL`），以及底部 `SCENES` / `DATA DIFF` / `CONSTRAINTS` 三轨可拖拽时间轴。点击任意约束安检门即可实时偏转演示 409/429 异常兜底分支。
-* **全景拓扑图（一键切换）**：基于 `@xyflow/react` + `elkjs` 自动有向图排版，保留节点聚焦与数据胶囊交互。
-* **零画图录入**：支持自然语言一键生成（配置 `PRISM_LLM_API_KEY` 调用 OpenAI 兼容模型，未配置时零延迟走本地结构化合成引擎）、结构化表单与原始 JSON 双向编辑。
+### 2. 业务流：分步演示 · 全景流图 · 定制分段 Remotion 动画演示
+围绕研发最关心的核心信息组织视图：**业务目标、上游触发与入参、每步数据流转与状态变化、业务约束与异常兜底、下游落点与本期不做边界**。
+* **分步演示（默认）**：直观呈现上下游与动态数据流转路径，以可读中文清单展示每步数据变化（原始接口 JSON 按需折叠查看）；点击右侧任意业务约束即可一键**演示拦截**并切换异常兜底分支。
+* **全景流图**：基于 `@xyflow/react` + `elkjs` 自动排版，支持缩放拖拽全局审视节点与连线。
+* **动画演示（Remotion 专属槽位 & 分段进度条播放器）**：
+  * 专为外部 Agent 渲染的 Remotion 动画预留的交互式播放器，支持本地 `.mp4`/`.webm`（后端提供 `HTTP 206 Partial Content` Range 流式拖动）、文件上传与 Remotion 预览 URL 嵌入。
+  * **定制分段进度条**：按业务段落切分着色、鼠标悬停即看时间戳与要点、点击章节秒跳、支持**单段循环**评审，并与当前段的业务约束和流图节点实时联动。
+  * 内置**「复制 Remotion Agent 指令」**，一键打包需求上下文与 `attach_feature_demo` MCP 回传协议。
 
 ### 3. 图生任务与契约先行解耦
-* 一键从 6 维 Spec 节点派生 DAG 执行任务，自动继承流图上下游前置依赖。
-* 开启**契约先行**自动生成前置接口契约 / Mock 轻节点，完成后前后端任务自动分叉并行；任意任务支持一键跳回流图上下文定位。
+* 一键从业务流节点生成 DAG 研发任务，自动继承上下游前置依赖。
+* 开启**契约先行**自动生成前置接口契约 / Mock 轻节点，完成后前后端任务自动分叉并行；任意任务支持一键跳回业务流上下文定位与原地二次确认删除。
 
-### 4. 多米诺演化甘特图 & 15 秒延时摄影回放
-* 纯函数 CPM 关键路径算法 + 人员日负载热力条 + 联调缓冲槽。
-* **What-If 沙盒试排**：60fps 拖拽任务条实时联动下游顺延并提示发版影响，确认后再原子提交关键帧。
-* **临时插单为一等公民（Ad-hoc Interrupt）**：支持向任意负责人时间轨插入突发故障/紧急需求，物理切分挤压原定任务并联动下游。
-* **演化延时摄影回放**：基于 `timeline_events` 事件溯源（Event Sourcing），15 秒完整回放从 Day 0 基线到交付期间的所有变更、插单与救场，顶部功能流图同步点亮节点状态。
+### 4. 排期计划与变更历史回放
+* 纯函数 CPM 关键路径算法 + 人员日负载热力条 + 联调缓冲。
+* **试排预览 & 临时插单**：横向拖拽任务条实时联动下游顺延并提示发版影响；支持向任意负责人时间轨**插入临时任务**，自动切分挤压重叠任务并级联更新下游。
+* **变更回放**：基于 `timeline_events` 事件溯源（Event Sourcing），完整回放从初始基线到交付期间的所有调整、插单与修复过程，顶部流图状态同步点亮。
 
-### 5. 测试验证闭环、版本门禁与 IM 通知
-* **Agent 证据槽**：外部 Agent（如 `browser-use`、`computer-use`、`ssh-mcp`）执行完毕后通过 MCP 回传状态与执行证据（截图、响应 JSON、终端日志、耗时），失败时可自动派生修复任务或插单块写回甘特图。
-* **轻量版本门禁（Release Gate）**：实时汇总版本下任务进度与验证通过率，未就绪版本强制封板提供二次告警确认，封板后冻结不可变审计快照。
-* **全局实体字典 & IM Webhook**：统一维护服务/仓库/环境/数据表名并自动联想补全；支持飞书、钉钉、企业微信、Slack 与通用 JSON Webhook 事件推送。
+### 5. 任务与验证、版本门禁与 IM 通知
+* **Agent 证据槽**：外部 Agent（如 `browser-use`、`computer-use`、`ssh-mcp`）执行完毕后通过 MCP 回传状态与执行证据（截图、响应 JSON、终端日志、耗时），失败时可自动派生修复任务写回排期。
+* **版本门禁（Release Gate）**：实时汇总版本下任务进度与验证通过率，未就绪版本强制封板提供二次告警确认，封板后冻结不可变审计快照。
+* **实体字典 & IM Webhook**：统一维护服务/仓库/环境/数据表名并自动联想补全；支持飞书、钉钉、企业微信、Slack 与通用 JSON Webhook 事件推送。
 
-### 6. 零污染交互式教程沙盒
+### 6. 零污染示例项目模式
 * 正式 SQLite 数据库默认**零预置脏数据**，开箱即干净工作区。
-* 随时可在空工作区或「系统设置」中进入纯内存**交互式教程沙盒**，零写入体验完整多层级项目、演播室、多米诺回放与验证闭环。
+* 随时可在空工作区或「设置」中打开纯内存**示例项目**，零写入体验完整多层级需求拆解、业务流、5 章节交互动画演示、排期回放与验证闭环。
 
 ---
 
@@ -69,17 +71,17 @@ UI 与 MCP 共享 `@prism/core` 统一 Command 层，确保人工操作与外部
 
 ```mermaid
 flowchart LR
-  UI["Web / Electron Desktop UI\n(React 19 + Remotion 演播室 + 多米诺甘特)"]
-  Agent["External AI Agents\n(Cursor / Claude / browser-use / ssh-mcp)"]
+  UI["Web / Electron Desktop UI\n(React 19 · 业务流 · Remotion 分段播放器 · 排期甘特)"]
+  Agent["External AI Agents\n(Remotion Agent / Cursor / Claude / browser-use / ssh-mcp)"]
 
   subgraph Server["apps/server (Hono + WebSocket)"]
-    REST["REST API (/api/*)"]
+    REST["REST API & HTTP 206 Media (/api/*)"]
     WS["WebSocket Hub (/ws)"]
     HTTPMCP["Streamable HTTP MCP (/mcp)"]
   end
 
   StdioMCP["packages/mcp (stdio)"]
-  Core["packages/core\n(Zod 6D Schema · CPM Scheduler · Event Projector · Commands)"]
+  Core["packages/core\n(Zod Schema · CPM Scheduler · Event Projector · Commands)"]
   DB[("packages/db\nDrizzle ORM + SQLite")]
   Webhook["IM Webhook Dispatcher\n(Feishu / DingTalk / WeCom / Slack)"]
 
@@ -101,11 +103,11 @@ flowchart LR
 
 | 包路径 | 包名 | 职责说明 |
 | :--- | :--- | :--- |
-| `packages/core` | `@prism/core` | 无框架依赖的领域核心：6 维 Zod Schema、DAG/CPM 排期纯函数、Event Sourcing 重放器、自然语言合成器与统一 Command 层 |
+| `packages/core` | `@prism/core` | 无框架依赖的领域核心：Zod Schema（含 Remotion 演示与章节）、DAG/CPM 排期纯函数、Event Sourcing 重放器、自然语言合成器与统一 Command 层 |
 | `packages/db` | `@prism/db` | Drizzle ORM Schema、SQLite（`better-sqlite3`）客户端、幂等增量迁移与 Repository 实现 |
-| `packages/mcp` | `@prism/mcp` | 官方 `@modelcontextprotocol/sdk` MCP Server，将 Command 层 1:1 暴露为 28 个标准 Tools（支持 `stdio` 与 Streamable HTTP） |
-| `apps/server` | `@prism/server` | Hono HTTP API、WebSocket 广播中心、Streamable HTTP `/mcp` 挂载、OpenAI 兼容 LLM 适配与 Webhook 分发器 |
-| `apps/web` | `@prism/web` | React 19 + Vite + Tailwind CSS v4 + Zustand + Framer Motion + React Flow/ELK 前端应用 |
+| `packages/mcp` | `@prism/mcp` | 官方 `@modelcontextprotocol/sdk` MCP Server，将 Command 层 1:1 暴露为 29 个标准 Tools（支持 `stdio` 与 Streamable HTTP） |
+| `apps/server` | `@prism/server` | Hono HTTP API、HTTP 206 本地视频流/上传接口、WebSocket 广播中心、Streamable HTTP `/mcp` 挂载、OpenAI 兼容 LLM 适配与 Webhook 分发器 |
+| `apps/web` | `@prism/web` | React 19 + Vite + Tailwind CSS v4 + Zustand + Framer Motion + React Flow/ELK + 定制分段视频播放器前端应用 |
 | `apps/desktop` | `@prism/desktop` | 无边框现代 Electron 35 桌面壳（托盘常驻、开机自启）与标准 Windows x64 NSIS Modern UI 2 安装程序脚本 |
 
 ---
@@ -170,12 +172,12 @@ pnpm dev
 }
 ```
 
-### 3. 已注册 MCP Tools（共 28 个，与 UI 1:1 对齐）
+### 3. 已注册 MCP Tools（共 29 个，与 UI 1:1 对齐）
 
 | 领域 | MCP Tools |
 | :--- | :--- |
-| **项目与需求拆解** | `list_projects`, `upsert_project`, `delete_project`, `list_features`, `get_feature_detail`, `upsert_feature_spec`, `delete_feature`, `generate_feature_spec` |
-| **任务与多米诺排期** | `derive_tasks_from_graph`, `upsert_task`, `delete_task`, `get_schedule`, `commit_schedule`, `insert_adhoc_task`, `get_timeline_events` |
+| **项目、需求与动画演示** | `list_projects`, `upsert_project`, `delete_project`, `list_features`, `get_feature_detail`, `upsert_feature_spec`, `delete_feature`, `generate_feature_spec`, `attach_feature_demo` |
+| **任务与排期计划** | `derive_tasks_from_graph`, `upsert_task`, `delete_task`, `get_schedule`, `commit_schedule`, `insert_adhoc_task`, `get_timeline_events` |
 | **验证点与证据回流** | `list_verifications`, `upsert_verification`, `report_verification_result` |
 | **版本门禁与实体字典** | `list_entities`, `upsert_entity`, `delete_entity`, `list_releases`, `upsert_release`, `freeze_release`, `list_release_gates` |
 | **IM Webhook 通知** | `list_webhooks`, `upsert_webhook`, `delete_webhook` |

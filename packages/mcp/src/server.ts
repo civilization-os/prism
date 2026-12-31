@@ -1,6 +1,7 @@
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  AttachFeatureDemoInputSchema,
   CommitScheduleInputSchema,
   DeleteEntityInputSchema,
   DeleteFeatureInputSchema,
@@ -36,7 +37,7 @@ function jsonResult(data: unknown) {
 export function createPrismMcpServer(commands: PrismCommands): McpServer {
   const server = new McpServer({
     name: "prism-mcp",
-    version: "0.2.0",
+    version: "0.2.2",
   });
 
   // --- Read Tools ---
@@ -316,6 +317,13 @@ export function createPrismMcpServer(commands: PrismCommands): McpServer {
     "Delete an IM webhook notification target",
     DeleteWebhookInputSchema.shape,
     async (args) => jsonResult(commands.deleteWebhook(args)),
+  );
+
+  server.tool(
+    "attach_feature_demo",
+    "Attach, update, or remove a Remotion video or preview URL with interactive timeline chapter markers (startSec, endSec, title, summary, kind, nodeId, constraintId) on a Feature",
+    AttachFeatureDemoInputSchema.shape,
+    async (args) => jsonResult(commands.attachFeatureDemo(args)),
   );
 
   // --- MCP Resources ---

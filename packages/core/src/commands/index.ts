@@ -14,6 +14,7 @@ import type {
   WebhookDelivery,
 } from "../schema/domain.js";
 import {
+  AttachFeatureDemoInputSchema,
   CommitScheduleInputSchema,
   DeleteEntityInputSchema,
   DeleteFeatureInputSchema,
@@ -33,6 +34,7 @@ import {
   UpsertVerificationInputSchema,
   UpsertWebhookInputSchema,
   type ActorMeta,
+  type AttachFeatureDemoInput,
   type CommitScheduleInput,
   type DeleteEntityInput,
   type DeleteFeatureInput,
@@ -1087,6 +1089,64 @@ export function createPrismCommands(options: CommandServiceOptions) {
       }
 
       return generated;
+    },
+
+    /**
+     * 挂载、更新或移除需求关联的 Remotion 动画/视频演示与分段章节标记
+     */
+    attachFeatureDemo(rawInput: AttachFeatureDemoInput) {
+      const input = AttachFeatureDemoInputSchema.parse(rawInput);
+      const existing = repo.getFeature(input.featureId);
+      if (!existing) {
+        throw new Error(`Feature ${input.featureId} not found`);
+      }
+
+      const actor = resolveActor(input.actor);
+      const normalizedDemo = input.demo
+        ? {
+            ...input.demo,
+            chapters: [...input.demo.chapters]
+              .sort((a, b) => a.startSec - b.startSec)
+              .map((ch, idx) => ({
+                ...ch,
+                id: ch.id ?? `ch_${idx + 1}`,
+                endSec: Math.max(ch.endSec, ch.startSec + 1),
+              })),
+            updatedAt: now(),
+            updatedBy: input.demo.updatedBy ?? actor.actorName,
+          }
+        : undefined;
+
+      const nextSpec = { ...existing.spec };
+      if (normalizedDemo) {
+        nextSpec.demo = normalizedDemo;
+      } else {
+        delete nextSpec.demo;
+      }
+
+      const updated: Feature = {
+        ...existing,
+        spec: nextSpec,
+        updatedAt: now(),
+      };
+      repo.upsertFeature(updated);
+
+      const event = recordEvent({
+        featureId: updated.id,
+        eventType: "SPEC_UPDATED",
+        payload: {
+          title: updated.title,
+          status: updated.status,
+          spec: updated.spec,
+        },
+        tag: normalizedDemo
+          ? `挂载动画演示（${normalizedDemo.chapters.length} 个章节）`
+          : "移除动画演示",
+        actor: input.actor,
+        commandName: "attachFeatureDemo",
+      });
+
+      return { feature: updated, demo: normalizedDemo ?? null, event };
     },
   };
 }

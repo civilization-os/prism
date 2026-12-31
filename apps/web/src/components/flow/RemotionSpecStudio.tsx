@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clapperboard,
   Code2,
   Cpu,
   Database,
@@ -26,12 +27,14 @@ import {
 } from "lucide-react";
 import type {
   Feature,
+  FeatureDemo,
   NodeProgressStatus,
   PlaybackStep,
   SpecConstraint,
   SpecNode,
 } from "@prism/core";
 import { FlowCanvas } from "./FlowCanvas";
+import { RemotionDemoPlayer } from "./RemotionDemoPlayer";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
 
 interface RemotionSpecStudioProps {
@@ -40,6 +43,8 @@ interface RemotionSpecStudioProps {
   nodeProgress?: Record<string, NodeProgressStatus>;
   onEditSpec: () => void;
   onDeleteFeature: () => Promise<void>;
+  onAttachDemo: (demo: FeatureDemo | null) => Promise<void>;
+  onUploadVideo: (file: File) => Promise<{ sourceUrl: string; fileName: string }>;
   onDeriveTasks: (contractFirst: boolean) => Promise<void>;
 }
 
@@ -174,10 +179,12 @@ export function RemotionSpecStudio({
   nodeProgress,
   onEditSpec,
   onDeleteFeature,
+  onAttachDemo,
+  onUploadVideo,
   onDeriveTasks,
 }: RemotionSpecStudioProps) {
   const { spec } = feature;
-  const [viewMode, setViewMode] = useState<"flow" | "topology">("flow");
+  const [viewMode, setViewMode] = useState<"flow" | "topology" | "demo">("flow");
   const [branchMode, setBranchMode] = useState<"happy" | "fallback">("happy");
   const [activeFallbackConstraintId, setActiveFallbackConstraintId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -360,23 +367,132 @@ export function RemotionSpecStudio({
     setPlayheadMs(ratio * totalDurationMs);
   };
 
+  const hasDemo = Boolean(spec.demo);
+
+  const viewModeSwitcher = (
+    <div
+      className="inline-flex rounded-lg p-0.5 border text-xs"
+      style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
+    >
+      <button
+        type="button"
+        onClick={() => setViewMode("flow")}
+        aria-pressed={viewMode === "flow"}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md cursor-pointer"
+        style={{
+          background: viewMode === "flow" ? "var(--accent-cobalt)" : "transparent",
+          color: viewMode === "flow" ? "#ffffff" : "var(--ink-secondary)",
+          fontWeight: viewMode === "flow" ? 600 : 500,
+        }}
+      >
+        <Workflow className="w-3.5 h-3.5" />
+        分步演示
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setIsPlaying(false);
+          setViewMode("topology");
+        }}
+        aria-pressed={viewMode === "topology"}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md cursor-pointer"
+        style={{
+          background: viewMode === "topology" ? "var(--accent-cobalt)" : "transparent",
+          color: viewMode === "topology" ? "#ffffff" : "var(--ink-secondary)",
+          fontWeight: viewMode === "topology" ? 600 : 500,
+        }}
+      >
+        <Network className="w-3.5 h-3.5" />
+        全景流图
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setIsPlaying(false);
+          setViewMode("demo");
+        }}
+        aria-pressed={viewMode === "demo"}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md cursor-pointer"
+        style={{
+          background: viewMode === "demo" ? "var(--accent-cobalt)" : "transparent",
+          color: viewMode === "demo" ? "#ffffff" : "var(--ink-secondary)",
+          fontWeight: viewMode === "demo" ? 600 : 500,
+        }}
+      >
+        <Clapperboard className="w-3.5 h-3.5" />
+        动画演示
+        {hasDemo && (
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{
+              backgroundColor: viewMode === "demo" ? "#6ee7b7" : "var(--accent-emerald)",
+            }}
+            aria-hidden="true"
+          />
+        )}
+      </button>
+    </div>
+  );
+
+  if (viewMode === "demo") {
+    return (
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden surface-canvas">
+        <div
+          className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
+          style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            {viewModeSwitcher}
+            <span className="text-xs text-ink-muted hidden sm:inline">
+              支持 Remotion 视频分段进度条、悬停预览、单段循环与外部 Agent MCP 回传
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onEditSpec}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
+              style={{ borderColor: "var(--border-strong)" }}
+            >
+              <Edit3 className="w-3.5 h-3.5" /> 编辑需求
+            </button>
+            <InlineDeleteButton
+              onConfirm={onDeleteFeature}
+              ariaLabel={`删除需求「${feature.title}」`}
+              label="删除"
+            />
+          </div>
+        </div>
+        <RemotionDemoPlayer
+          feature={feature}
+          onAttachDemo={onAttachDemo}
+          onUploadVideo={onUploadVideo}
+          onJumpToFlowNode={(nodeId) => {
+            setViewMode("flow");
+            const matchSeg = timelineSegments.find((seg) =>
+              seg.step.activeNodeIds.includes(nodeId),
+            );
+            if (matchSeg) {
+              setPlayheadMs(matchSeg.startMs + 50);
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
   if (viewMode === "topology") {
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <div
-          className="px-3.5 py-2 border-b flex items-center justify-between gap-2 shrink-0"
+          className="px-4 py-2 border-b flex items-center justify-between gap-2 shrink-0"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
         >
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setViewMode("flow")}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium surface-subtle text-ink hover:opacity-90 cursor-pointer"
-            >
-              <Workflow className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-              返回分步演示
-            </button>
-            <span className="text-xs text-ink-muted">全景流图模式（可缩放拖拽查看全部节点与连线）</span>
+          <div className="flex items-center gap-2">
+            {viewModeSwitcher}
+            <span className="text-xs text-ink-muted hidden sm:inline">
+              全景流图模式（可缩放拖拽查看全部节点与连线）
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -419,34 +535,7 @@ export function RemotionSpecStudio({
         style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
       >
         <div className="flex items-center gap-2 flex-wrap">
-          {/* View Mode Segmented Control */}
-          <div
-            className="inline-flex rounded-lg p-0.5 border text-xs"
-            style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode("flow")}
-              aria-pressed={viewMode === "flow"}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold cursor-pointer"
-              style={{ background: "var(--accent-cobalt)", color: "#ffffff" }}
-            >
-              <Workflow className="w-3.5 h-3.5" />
-              分步演示
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                setViewMode("topology");
-              }}
-              aria-pressed={false}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium text-ink-secondary hover:text-ink cursor-pointer"
-            >
-              <Network className="w-3.5 h-3.5" />
-              全景流图
-            </button>
-          </div>
+          {viewModeSwitcher}
 
           <span className="text-ink-muted hidden sm:inline">|</span>
 

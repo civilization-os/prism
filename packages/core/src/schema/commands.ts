@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FeatureSpecSchema } from "./spec.js";
+import { FeatureDemoSchema, FeatureSpecSchema } from "./spec.js";
 import {
   ActorTypeSchema,
   EntityTypeSchema,
@@ -212,6 +212,12 @@ export const GenerateSpecFromNLInputSchema = z.object({
   actor: ActorMetaSchema.optional(),
 });
 
+export const AttachFeatureDemoInputSchema = z.object({
+  featureId: z.string().min(1),
+  demo: FeatureDemoSchema.nullable().describe("Remotion 视频/预览链接与分段章节；传 null 表示移除"),
+  actor: ActorMetaSchema.optional(),
+});
+
 export type ActorMeta = z.input<typeof ActorMetaSchema>;
 export type UpsertProjectInput = z.input<typeof UpsertProjectInputSchema>;
 export type DeleteProjectInput = z.input<typeof DeleteProjectInputSchema>;
@@ -233,3 +239,4 @@ export type UpsertWebhookInput = z.input<typeof UpsertWebhookInputSchema>;
 export type DeleteWebhookInput = z.input<typeof DeleteWebhookInputSchema>;
 export type TestWebhookInput = z.input<typeof TestWebhookInputSchema>;
 export type GenerateSpecFromNLInput = z.input<typeof GenerateSpecFromNLInputSchema>;
+export type AttachFeatureDemoInput = z.input<typeof AttachFeatureDemoInputSchema>;

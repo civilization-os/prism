@@ -95,6 +95,45 @@ describe("@prism/server REST API", () => {
     });
     expect(whRes.status).toBe(201);
 
+    // Remotion Demo Slot + HTTP 206 Partial Content Range streaming
+    const { writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const sampleMp4 = join(tmpdir(), `prism_test_${Date.now()}.mp4`);
+    writeFileSync(sampleMp4, Buffer.from("0123456789abcdef0123456789abcdef"));
+
+    const demoRes = await app.request(`/api/features/${created.feature.id}/demo`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        demo: {
+          kind: "video",
+          title: "抢券 Remotion 动画",
+          sourceUrl: sampleMp4,
+          durationSec: 20,
+          chapters: [
+            { title: "限流拦截", startSec: 10, endSec: 20, kind: "constraint" },
+            { title: "入口触发", startSec: 0, endSec: 10, kind: "trigger" },
+          ],
+        },
+      }),
+    });
+    expect(demoRes.status).toBe(200);
+    const demoJson = (await demoRes.json()) as {
+      demo: { chapters: { title: string; startSec: number }[] };
+    };
+    // Verify auto-sorted by startSec
+    expect(demoJson.demo.chapters[0].title).toBe("入口触发");
+    expect(demoJson.demo.chapters[1].title).toBe("限流拦截");
+
+    const rangeRes = await app.request(`/api/media?path=${encodeURIComponent(sampleMp4)}`, {
+      headers: { Range: "bytes=0-9" },
+    });
+    expect(rangeRes.status).toBe(206);
+    expect(rangeRes.headers.get("accept-ranges")).toBe("bytes");
+    expect(rangeRes.headers.get("content-range")).toBe("bytes 0-9/32");
+    expect(await rangeRes.text()).toBe("0123456789");
+
     sqlite.close();
   });
 });

@@ -129,6 +129,40 @@ export const PlaybackStepSchema = z.object({
   durationMs: z.number().int().positive().default(1800),
 });
 
+export const DemoChapterKindSchema = z.enum([
+  "overview",
+  "trigger",
+  "flow",
+  "constraint",
+  "fallback",
+  "downstream",
+]);
+
+export const DemoChapterSchema = z.object({
+  id: z.string().min(1).optional(),
+  title: z.string().min(1).describe("本段讲解的主题标题，显示在进度条分段与章节列表"),
+  startSec: z.number().min(0).describe("本段起始时间（秒）"),
+  endSec: z.number().positive().describe("本段结束时间（秒）"),
+  summary: z.string().optional().describe("本段核心内容说明，悬停进度条或播放到本段时展示"),
+  kind: DemoChapterKindSchema.default("flow"),
+  nodeId: z.string().optional().describe("可选：关联业务流节点 ID，支持一键跳转定位"),
+  constraintId: z.string().optional().describe("可选：关联业务约束 ID，播放到本段时联动高亮"),
+});
+
+export const FeatureDemoSchema = z.object({
+  kind: z.enum(["video", "remotion_url"]).default("video"),
+  title: z.string().default("动画演示"),
+  sourceUrl: z
+    .string()
+    .min(1)
+    .describe("本地视频路径（如 D:/remotion/out.mp4）、HTTP(S) 视频地址或 Remotion 预览 URL"),
+  posterUrl: z.string().optional(),
+  durationSec: z.number().positive().optional(),
+  chapters: z.array(DemoChapterSchema).default([]),
+  updatedAt: z.number().optional(),
+  updatedBy: z.string().optional(),
+});
+
 /**
  * 完整 6 维结构化 Feature Spec
  */
@@ -158,6 +192,7 @@ export const FeatureSpecSchema = z.object({
   invariants: z.array(InvariantSchema).default([]),
   outOfScope: z.array(z.string()).default([]),
   playbackSteps: z.array(PlaybackStepSchema).default([]),
+  demo: FeatureDemoSchema.optional(),
 });
 
 export type Trigger = z.infer<typeof TriggerSchema>;
@@ -171,6 +206,9 @@ export type SpecEdge = z.infer<typeof SpecEdgeSchema>;
 export type DownstreamTarget = z.infer<typeof DownstreamTargetSchema>;
 export type Invariant = z.infer<typeof InvariantSchema>;
 export type PlaybackStep = z.infer<typeof PlaybackStepSchema>;
+export type DemoChapterKind = z.infer<typeof DemoChapterKindSchema>;
+export type DemoChapter = z.infer<typeof DemoChapterSchema>;
+export type FeatureDemo = z.infer<typeof FeatureDemoSchema>;
 export type FeatureSpec = z.infer<typeof FeatureSpecSchema>;
 
 /**

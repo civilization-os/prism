@@ -76,6 +76,8 @@ export function App() {
     generateFeatureSpec,
     upsertFeatureSpec,
     deleteFeature,
+    attachFeatureDemo,
+    uploadFeatureDemoVideo,
     deriveTasksFromGraph,
     upsertTask,
     deleteTask,
@@ -580,6 +582,8 @@ export function App() {
                 setSpecModalOpen(true);
               }}
               onDeleteFeature={() => deleteFeature(currentFeature.id)}
+              onAttachDemo={(demo) => attachFeatureDemo(currentFeature.id, demo)}
+              onUploadVideo={uploadFeatureDemoVideo}
               onDeriveTasks={async (contractFirst) => {
                 await deriveTasksFromGraph(currentFeature.id, { contractFirst });
                 setActiveTab("gantt");

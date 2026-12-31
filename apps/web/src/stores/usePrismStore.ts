@@ -174,6 +174,8 @@ interface PrismStore {
   generateFeatureSpec: (prompt: string, titleHint?: string) => Promise<GeneratedSpecResult>;
   upsertFeatureSpec: (input: UpsertFeatureSpecInput) => Promise<Feature>;
   deleteFeature: (featureId: string) => Promise<void>;
+  attachFeatureDemo: (featureId: string, demo: Feature["spec"]["demo"] | null) => Promise<void>;
+  uploadFeatureDemoVideo: (file: File) => Promise<{ sourceUrl: string; fileName: string }>;
   deriveTasksFromGraph: (
     featureId: string,
     input: Omit<DeriveTasksFromGraphInput, "featureId">,
@@ -628,6 +630,51 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
       await get().selectFeature(preferredNextId);
     }
     get().showToast(`已删除需求${target ? `：${target.title}` : ""}`, "info");
+  },
+
+  attachFeatureDemo: async (featureId, demo) => {
+    if (get().tutorialMode && get().tutorialData) {
+      const td = get().tutorialData!;
+      const nextFeatures = td.features.map((f) => {
+        if (f.id !== featureId) return f;
+        const nextSpec = { ...f.spec };
+        if (demo) {
+          nextSpec.demo = {
+            ...demo,
+            chapters: [...demo.chapters].sort((a, b) => a.startSec - b.startSec),
+            updatedAt: Date.now(),
+          };
+        } else {
+          delete nextSpec.demo;
+        }
+        return { ...f, spec: nextSpec, updatedAt: Date.now() };
+      });
+      set({
+        tutorialData: { ...td, features: nextFeatures },
+        features: nextFeatures,
+      });
+      get().showToast(
+        demo ? "已保存动画演示与分段标记（示例模式）" : "已移除动画演示（示例模式）",
+        "success",
+      );
+      return;
+    }
+
+    await prismApi.attachFeatureDemo(featureId, demo);
+    await get().loadAll();
+    await get().selectFeature(featureId);
+    get().showToast(demo ? "已保存动画演示与进度条分段" : "已移除动画演示", "success");
+  },
+
+  uploadFeatureDemoVideo: async (file) => {
+    if (get().tutorialMode) {
+      const objectUrl = URL.createObjectURL(file);
+      get().showToast(`已在示例模式加载本地视频：${file.name}`, "info");
+      return { sourceUrl: objectUrl, fileName: file.name };
+    }
+    const res = await prismApi.uploadMediaVideo(file);
+    get().showToast(`已上传视频：${res.fileName}`, "success");
+    return { sourceUrl: res.sourceUrl, fileName: res.fileName };
   },
 
   deriveTasksFromGraph: async (featureId, input) => {
