@@ -300,7 +300,7 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
       webhookDeliveries: fresh.webhookDeliveries,
       error: null,
     });
-    get().showToast("已进入交互式教程沙盒（纯内存运行，不会写入正式数据库）", "info");
+    get().showToast("已进入示例模式（纯内存运行，不会写入本地数据库）", "info");
   },
 
   exitTutorialMode: () => {
@@ -327,7 +327,7 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
       activeTab: "flow",
     });
     void get().loadAll();
-    get().showToast("已退出教程沙盒，返回干净的正式工作区", "success");
+    get().showToast("已退出示例模式，返回本地工作区", "success");
   },
 
   setTutorialStep: (index) => {
@@ -501,11 +501,16 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
     if (get().tutorialMode && get().tutorialData) {
       const td = get().tutorialData!;
       const nextProjects = td.projects.filter((p) => p.id !== projectId);
+      const nextFeatures = td.features.map((f) =>
+        f.projectId === projectId ? { ...f, projectId: null } : f,
+      );
       set({
-        tutorialData: { ...td, projects: nextProjects },
+        tutorialData: { ...td, projects: nextProjects, features: nextFeatures },
         projects: nextProjects,
+        features: nextFeatures,
         selectedProjectId: nextProjects[0]?.id ?? null,
       });
+      get().showToast("已删除项目（示例模式）", "info");
       return;
     }
     await prismApi.deleteProject(projectId);
@@ -550,7 +555,7 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
         actorName: "TutorialUser",
         eventType: "SPEC_UPDATED",
         payload: { spec: feature.spec },
-        tag: input.tag ?? "教程沙盒更新 Spec",
+        tag: input.tag ?? "更新需求规格",
         createdAt: Date.now(),
       };
       const nextEvents = [...existingEvents, evt];
@@ -573,31 +578,56 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
         events: nextEvents,
         schedule: computeSchedule(nextTd.tasksByFeature[id]),
       });
-      get().showToast("Spec 已在教程沙盒中更新（未写入正式库）", "success");
+      get().showToast("需求已在示例模式中更新（不写入本地库）", "success");
       return feature;
     }
 
     const res = await prismApi.upsertFeatureSpec(input);
     await get().loadAll();
     await get().selectFeature(res.feature.id);
-    get().showToast(`已保存 6 维 Spec：${res.feature.title}`, "success");
+    get().showToast(`已保存需求：${res.feature.title}`, "success");
     return res.feature;
   },
 
   deleteFeature: async (featureId) => {
+    const target = get().features.find((f) => f.id === featureId);
+    const preferredNextId = target?.parentId ?? null;
+
     if (get().tutorialMode && get().tutorialData) {
       const td = get().tutorialData!;
-      const nextFeatures = td.features.filter((f) => f.id !== featureId);
+      const nextFeatures = td.features.filter(
+        (f) => f.id !== featureId && f.parentId !== featureId,
+      );
+      const nextSelected =
+        get().selectedFeatureId === featureId ||
+        !nextFeatures.some((f) => f.id === get().selectedFeatureId)
+          ? (preferredNextId && nextFeatures.some((f) => f.id === preferredNextId)
+              ? preferredNextId
+              : (nextFeatures[0]?.id ?? null))
+          : get().selectedFeatureId;
+
+      const nextTasks = nextSelected ? (td.tasksByFeature[nextSelected] ?? []) : [];
+      const nextVerifications = nextSelected ? (td.verificationsByFeature[nextSelected] ?? []) : [];
+      const nextEvents = nextSelected ? (td.eventsByFeature[nextSelected] ?? []) : [];
+
       set({
         tutorialData: { ...td, features: nextFeatures },
         features: nextFeatures,
-        selectedFeatureId: nextFeatures[0]?.id ?? null,
+        selectedFeatureId: nextSelected,
+        tasks: nextTasks,
+        verifications: nextVerifications,
+        events: nextEvents,
+        schedule: nextSelected ? computeSchedule(nextTasks) : null,
       });
+      get().showToast(`已删除需求${target ? `：${target.title}` : ""}`, "info");
       return;
     }
     await prismApi.deleteFeature(featureId);
     await get().loadAll();
-    get().showToast("已删除功能点", "info");
+    if (preferredNextId && get().features.some((f) => f.id === preferredNextId)) {
+      await get().selectFeature(preferredNextId);
+    }
+    get().showToast(`已删除需求${target ? `：${target.title}` : ""}`, "info");
   },
 
   deriveTasksFromGraph: async (featureId, input) => {
@@ -679,7 +709,7 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
         events: nextEvents,
         schedule,
       });
-      get().showToast(`已从流图派生 ${newTasks.length} 个任务（教程沙盒）`, "success");
+      get().showToast(`已从流图派生 ${newTasks.length} 个任务（示例模式）`, "success");
       return;
     }
 
@@ -837,7 +867,7 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
         events: nextEvents,
         schedule,
       });
-      get().showToast("已记录新的排期演化关键帧（教程沙盒）", "success");
+      get().showToast("已记录新的排期演化关键帧（示例模式）", "success");
       return;
     }
 
@@ -949,7 +979,7 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
         },
         verifications: nextVers,
       });
-      get().showToast("已新增验证点（教程沙盒）", "success");
+      get().showToast("已新增验证点（示例模式）", "success");
       return;
     }
 
@@ -1157,7 +1187,7 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
         releases: next,
         releaseGates: computeSandboxReleaseGates(nextTd),
       });
-      get().showToast("版本快照已冻结（教程沙盒）", "success");
+      get().showToast("版本快照已冻结（示例模式）", "success");
       return;
     }
     await prismApi.freezeRelease(releaseId);

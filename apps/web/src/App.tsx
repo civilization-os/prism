@@ -3,7 +3,6 @@ import {
   Activity,
   BookMarked,
   CheckCircle2,
-  Film,
   GanttChart,
   GraduationCap,
   Layers,
@@ -13,6 +12,7 @@ import {
   Sparkles,
   Wifi,
   WifiOff,
+  Workflow,
 } from "lucide-react";
 import { projectState, type Feature } from "@prism/core";
 import { usePrismStore, type AppTab } from "./stores/usePrismStore";
@@ -30,11 +30,11 @@ import { WindowControls } from "./components/desktop/WindowControls";
 import { WorkspaceTreeSidebar } from "./components/tree/WorkspaceTreeSidebar";
 import { RequirementBreakdownView } from "./components/tree/RequirementBreakdownView";
 
-const NAV_TABS: { id: AppTab; label: string; icon: typeof Film }[] = [
-  { id: "flow", label: "6 维演播室", icon: Film },
-  { id: "gantt", label: "多米诺排期 & 回放", icon: GanttChart },
-  { id: "verify", label: "任务 & 验证闭环", icon: CheckCircle2 },
-  { id: "meta", label: "实体字典 & 版本", icon: BookMarked },
+const NAV_TABS: { id: AppTab; label: string; icon: typeof Workflow }[] = [
+  { id: "flow", label: "业务流", icon: Workflow },
+  { id: "gantt", label: "排期计划", icon: GanttChart },
+  { id: "verify", label: "任务与验证", icon: CheckCircle2 },
+  { id: "meta", label: "版本与资源", icon: BookMarked },
 ];
 
 export function App() {
@@ -72,10 +72,13 @@ export function App() {
     loadAll,
     selectFeature,
     upsertProject,
+    deleteProject,
     generateFeatureSpec,
     upsertFeatureSpec,
+    deleteFeature,
     deriveTasksFromGraph,
     upsertTask,
+    deleteTask,
     commitSchedule,
     insertAdhocTask,
     upsertVerification,
@@ -213,7 +216,7 @@ export function App() {
 
   // WCAG 2.4.2: Update SPA document title on view / requirement changes
   useEffect(() => {
-    const activeTabLabel = NAV_TABS.find((t) => t.id === activeTab)?.label ?? "6 维演播室";
+    const activeTabLabel = NAV_TABS.find((t) => t.id === activeTab)?.label ?? "业务流";
     if (currentFeature) {
       const code = currentFeature.reqCode ? `${currentFeature.reqCode} ` : "";
       document.title = `${code}${currentFeature.title} · ${activeTabLabel} | Prism`;
@@ -360,24 +363,24 @@ export function App() {
                 onClick={exitTutorialMode}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                 style={{
-                  background: "color-mix(in srgb, var(--accent-amber) 16%, transparent)",
+                  background: "color-mix(in oklab, var(--accent-amber) 16%, transparent)",
                   color: "var(--accent-amber)",
-                  border: "1px solid color-mix(in srgb, var(--accent-amber) 35%, transparent)",
+                  border: "1px solid color-mix(in oklab, var(--accent-amber) 35%, transparent)",
                 }}
-                title="点击退出教程沙盒，返回干净的正式数据库"
+                title="点击退出示例模式，返回本地正式工作区"
               >
                 <GraduationCap className="w-3.5 h-3.5" />
-                <span>教程沙盒 · 零写库</span>
+                <span>示例模式 · 不写入</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => enterTutorialMode(0)}
                 className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium surface-subtle text-ink-secondary hover:text-ink cursor-pointer whitespace-nowrap"
-                title="使用静态演示数据体验完整工作流，不弄脏正式库"
+                title="使用内置示例数据体验完整研发流程，不写入本地数据库"
               >
                 <GraduationCap className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                <span>交互教程</span>
+                <span>体验示例</span>
               </button>
             )}
 
@@ -391,13 +394,13 @@ export function App() {
               title={wsConnected ? "WebSocket 已连接，实时接收 MCP Agent 回填" : "离线重连中"}
             >
               {wsConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-              <span className="hidden xl:inline">{wsConnected ? "MCP LIVE" : "OFFLINE"}</span>
+              <span className="hidden xl:inline">{wsConnected ? "MCP 在线" : "离线"}</span>
             </span>
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label="打开设置与教程开关"
+              aria-label="打开设置与示例开关"
               className="p-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
               style={{ borderColor: "var(--border-strong)" }}
             >
@@ -409,7 +412,7 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Split Workspace: Left Breakdown Tree + Right Active Studio */}
+      {/* Main Split Workspace: Left Breakdown Tree + Right Active View */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {showSidebar && (
           <WorkspaceTreeSidebar
@@ -423,6 +426,7 @@ export function App() {
             onCreateProject={async (name) => {
               await upsertProject({ name });
             }}
+            onDeleteProject={deleteProject}
             onSelectFeature={(id) => {
               void selectFeature(id);
               if (activeTab === "meta") setActiveTab("flow");
@@ -438,6 +442,7 @@ export function App() {
                 priority: parent.priority,
               })
             }
+            onDeleteFeature={deleteFeature}
           />
         )}
 
@@ -469,13 +474,13 @@ export function App() {
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-ink-muted">
                     <Activity className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                    CLEAN WORKSPACE · SQLITE READY
+                    LOCAL SQLITE READY
                   </div>
                   <h1 className="text-2xl font-bold tracking-tight m-0 text-ink">
-                    用 Remotion 级 6 维演播与需求拆解树驱动研发
+                    梳理业务流、拆解任务与排期验证
                   </h1>
                   <p className="text-sm text-ink-secondary m-0 leading-relaxed">
-                    当前正式数据库完全干净，无任何预置脏数据。按「项目 → 主需求 → P 级拆解子需求」建模，或先进入「交互式教程沙盒」零污染体验完整演播室与多米诺甘特回放。
+                    当前本地工作区为空，没有预置任何演示数据。你可以按「项目 → 主需求 → P 级子需求」开始整理真实业务，或先打开示例项目快速浏览完整流程。
                   </p>
                 </div>
 
@@ -488,10 +493,10 @@ export function App() {
                   >
                     <div className="flex items-center gap-1.5 text-sm font-semibold">
                       <GraduationCap className="w-4 h-4" />
-                      开启交互式教程沙盒
+                      体验示例项目
                     </div>
                     <span className="text-xs opacity-90 leading-relaxed">
-                      纯内存静态演练：项目拆解树、Remotion 多轨 6 维演播、安检门切异常流与 15 秒甘特回放，绝不污染数据库。
+                      纯内存演练真实大促项目：需求拆解、上下游业务流与约束拦截、排期联动及验证记录，不会写入本地库。
                     </span>
                   </button>
 
@@ -508,10 +513,10 @@ export function App() {
                   >
                     <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                       <Sparkles className="w-4 h-4" style={{ color: "var(--accent-emerald)" }} />
-                      创建我的第一个需求
+                      新建第一个需求
                     </div>
                     <span className="text-xs text-ink-secondary leading-relaxed">
-                      支持自然语言一键生成 6 维 Spec、拆解 P0/P1 子需求，写入本地 SQLite 并立即渲染演播室。
+                      一句话生成上下游数据流、业务约束与边界范围，写入本地 SQLite 并立即拆解研发任务。
                     </span>
                   </button>
                 </div>
@@ -520,7 +525,7 @@ export function App() {
                   className="pt-2 border-t text-xs text-ink-muted flex items-center justify-between"
                   style={{ borderColor: "var(--border)" }}
                 >
-                  <span>随时可在右上角「设置」中重新开启教程或复制 MCP 接入配置</span>
+                  <span>随时可在右上角「设置」中体验示例项目或复制 MCP 接入配置</span>
                   <button
                     type="button"
                     onClick={() => setSettingsOpen(true)}
@@ -562,6 +567,7 @@ export function App() {
                 })
               }
               onOpenRequirementStudio={() => setForceStudioForRequirement(true)}
+              onDeleteFeature={deleteFeature}
             />
           ) : activeTab === "flow" ? (
             <RemotionSpecStudio
@@ -573,6 +579,7 @@ export function App() {
                 setEditorContext(null);
                 setSpecModalOpen(true);
               }}
+              onDeleteFeature={() => deleteFeature(currentFeature.id)}
               onDeriveTasks={async (contractFirst) => {
                 await deriveTasksFromGraph(currentFeature.id, { contractFirst });
                 setActiveTab("gantt");
@@ -609,6 +616,7 @@ export function App() {
                   deps: task.deps,
                 })
               }
+              onDeleteTask={(taskId) => deleteTask(currentFeature.id, taskId)}
               onJumpToFlowNode={handleJumpToFlowNode}
             />
           )}

@@ -194,13 +194,13 @@ export function SettingsModal({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <GraduationCap className="w-4 h-4" style={{ color: "var(--accent-cobalt)" }} />
-              <span className="text-sm font-semibold text-ink">交互式静态教程沙盒</span>
+              <span className="text-sm font-semibold text-ink">示例项目（纯内存演示）</span>
             </div>
             {tutorialMode && (
               <span
                 className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full"
                 style={{
-                  background: "color-mix(in srgb, var(--accent-cobalt) 16%, transparent)",
+                  background: "color-mix(in oklab, var(--accent-cobalt) 16%, transparent)",
                   color: "var(--accent-cobalt)",
                 }}
               >
@@ -209,7 +209,7 @@ export function SettingsModal({
             )}
           </div>
           <p className="text-ink-secondary m-0 leading-relaxed">
-            采用纯内存静态演示数据体验 6 维流图动画、安检门异常流、多米诺插单挤压、15 秒演化回放与 Agent 证据回流，<strong>零写入、绝不弄脏正式 SQLite 数据库</strong>。
+            使用内置示例项目体验需求拆解、上下游业务流、约束拦截、排期联动回放与验证记录，<strong>纯内存运行，绝不写入本地 SQLite 数据库</strong>。
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <button
@@ -222,7 +222,7 @@ export function SettingsModal({
               style={{ backgroundColor: "var(--accent-cobalt)" }}
             >
               <GraduationCap className="w-3.5 h-3.5" />
-              {tutorialMode ? "从第 1 步重新开始教程" : "重新开启交互式教程"}
+              {tutorialMode ? "重置示例项目" : "打开示例项目"}
             </button>
             {tutorialMode && (
               <button

@@ -306,13 +306,13 @@ export function SpecEditorModal({
         <div>
           <h1 id="spec-editor-title" className="text-base font-semibold m-0 text-ink">
             {existingFeature
-              ? "编辑 6 维需求 Spec"
+              ? "编辑需求"
               : level === "requirement"
-                ? "新建主需求 (REQ)"
-                : "拆解 P 级子需求（6 维 Remotion Spec）"}
+                ? "新建主需求"
+                : "拆解子需求"}
           </h1>
           <p className="text-xs text-ink-muted m-0 mt-0.5">
-            支持归属项目/父需求拆解、自然语言一键合成 6 维 Spec、无截断双行结构化表单与原生 JSON
+            支持自然语言快速生成上下游流程与约束规则，或通过表单与 JSON 精细调整
           </p>
         </div>
         <button
@@ -511,7 +511,7 @@ export function SpecEditorModal({
             >
               <div className="font-semibold text-ink flex items-center gap-1.5">
                 <Wand2 className="w-4 h-4" style={{ color: "var(--accent-cobalt)" }} />
-                用自然语言描述需求，一键提取 6 维契约、约束安检门与 Remotion 分镜
+                用自然语言描述需求，自动生成上下游数据流、业务约束与边界范围
               </div>
               <textarea
                 value={nlPrompt}
@@ -766,7 +766,7 @@ export function SpecEditorModal({
           className="px-4 py-1.5 text-xs font-semibold rounded-lg text-white cursor-pointer disabled:opacity-50"
           style={{ backgroundColor: "var(--accent-cobalt)" }}
         >
-          {saving ? "保存中..." : "保存并进入演播室"}
+          {saving ? "保存中..." : "保存需求"}
         </button>
       </div>
     </dialog>

@@ -2,239 +2,231 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertOctagon,
-  AlertTriangle,
   ArrowRight,
   Ban,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Code2,
   Cpu,
   Database,
   Edit3,
-  Film,
-  GitFork,
+  GitBranch,
+  Layers,
   Network,
   Pause,
   Play,
   Repeat,
   RotateCcw,
   ShieldAlert,
-  ShieldCheck,
   SkipBack,
   SkipForward,
+  Workflow,
   Zap,
 } from "lucide-react";
-import {
-  buildDefaultPlaybackSteps,
-  type Feature,
-  type NodeProgressStatus,
-  type PayloadDiffEntry,
-  type PlaybackStep,
-  type SpecConstraint,
-  type SpecNode,
+import type {
+  Feature,
+  NodeProgressStatus,
+  PlaybackStep,
+  SpecConstraint,
+  SpecNode,
 } from "@prism/core";
 import { FlowCanvas } from "./FlowCanvas";
+import { InlineDeleteButton } from "../common/InlineDeleteButton";
 
 interface RemotionSpecStudioProps {
   feature: Feature;
-  focusedNodeId: string | null;
+  focusedNodeId?: string | null;
   nodeProgress?: Record<string, NodeProgressStatus>;
   onEditSpec: () => void;
+  onDeleteFeature: () => Promise<void>;
   onDeriveTasks: (contractFirst: boolean) => Promise<void>;
 }
 
-interface CumulativePayloadRow {
-  field: string;
-  value: unknown;
-  prevValue?: unknown;
-  op: "unchanged" | "add" | "modify" | "remove";
-  note?: string;
+interface TimelineSegment {
+  step: PlaybackStep;
+  index: number;
+  startMs: number;
+  endMs: number;
+  durationMs: number;
 }
+
+const NODE_TYPE_META: Record<
+  SpecNode["nodeType"],
+  { label: string; color: string }
+> = {
+  trigger: { label: "上游入口", color: "var(--accent-cobalt)" },
+  gate: { label: "约束校验", color: "var(--accent-amber)" },
+  service: { label: "业务处理", color: "var(--accent-teal)" },
+  transform: { label: "数据转换", color: "var(--accent-emerald)" },
+  downstream: { label: "下游落点", color: "var(--accent-emerald)" },
+  fallback: { label: "异常兜底", color: "var(--accent-crimson)" },
+};
+
+const DOWNSTREAM_KIND_LABEL: Record<string, string> = {
+  db_table: "数据库表",
+  mq_topic: "消息队列",
+  webhook: "Webhook",
+  downstream_service: "下游服务",
+  ui_view: "前端界面",
+};
+
+const CONSTRAINT_KIND_LABEL: Record<string, string> = {
+  validation: "校验",
+  auth: "权限",
+  idempotency: "幂等",
+  lock: "并发锁",
+  rate_limit: "限流",
+  sla: "性能 SLA",
+};
 
 function formatTimecode(ms: number): string {
   const clamped = Math.max(0, ms);
-  const secs = Math.floor(clamped / 1000);
+  const totalSec = clamped / 1000;
+  const mins = Math.floor(totalSec / 60);
+  const secs = Math.floor(totalSec % 60);
   const tenths = Math.floor((clamped % 1000) / 100);
-  const mins = Math.floor(secs / 60);
-  const remSecs = secs % 60;
-  return `${String(mins).padStart(2, "0")}:${String(remSecs).padStart(2, "0")}.${tenths}`;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
 }
 
-/**
- * Computes the live cumulative JSON Data Carrier up to the active step,
- * highlighting fields added, modified, or removed in the current frame.
- */
-function computeCumulativePayload(
+function buildStepsForBranch(
   feature: Feature,
-  steps: PlaybackStep[],
-  activeStepIdx: number,
-): CumulativePayloadRow[] {
-  const spec = feature.spec;
-  const nodeMap = new Map(spec.nodes.map((n) => [n.id, n]));
-  const edgeMap = new Map(spec.edges.map((e) => [e.id, e]));
-
-  const state = new Map<string, unknown>();
-  for (const [k, v] of Object.entries(spec.trigger.initialPayload ?? {})) {
-    state.set(k, v);
-  }
-
-  // Apply diffs for prior steps silently
-  const collectStepDiffs = (step: PlaybackStep): PayloadDiffEntry[] => {
-    const out: PayloadDiffEntry[] = [];
-    for (const eid of step.activeEdgeIds) {
-      const edge = edgeMap.get(eid);
-      if (edge) out.push(...edge.payloadDiff);
-    }
-    const targetNodeId = step.activeNodeIds[step.activeNodeIds.length - 1];
-    const targetNode = targetNodeId ? nodeMap.get(targetNodeId) : undefined;
-    if (targetNode) {
-      for (const d of targetNode.payloadDiff) {
-        if (!out.some((x) => x.field === d.field)) {
-          out.push(d);
-        }
-      }
-    }
-    return out;
-  };
-
-  for (let i = 0; i < activeStepIdx; i++) {
-    const step = steps[i];
-    if (!step) continue;
-    for (const d of collectStepDiffs(step)) {
-      if (d.op === "remove") {
-        state.delete(d.field);
-      } else if (d.after !== undefined) {
-        state.set(d.field, d.after);
-      }
-    }
-  }
-
-  // Current frame diffs (highlighted with motion!)
-  const activeStep = steps[activeStepIdx];
-  const currentDiffs = activeStep ? collectStepDiffs(activeStep) : [];
-  const currentDiffMap = new Map<string, PayloadDiffEntry>();
-  for (const d of currentDiffs) {
-    currentDiffMap.set(d.field, d);
-  }
-
-  const rows: CumulativePayloadRow[] = [];
-  const seen = new Set<string>();
-
-  for (const [field, val] of state.entries()) {
-    seen.add(field);
-    const diff = currentDiffMap.get(field);
-    if (diff) {
-      rows.push({
-        field,
-        value: diff.op === "remove" ? val : (diff.after ?? val),
-        prevValue: diff.op === "modify" ? (diff.before ?? val) : undefined,
-        op: diff.op,
-        note: diff.note,
-      });
-    } else {
-      rows.push({ field, value: val, op: "unchanged" });
-    }
-  }
-
-  for (const diff of currentDiffs) {
-    if (seen.has(diff.field)) continue;
-    seen.add(diff.field);
-    rows.push({
-      field: diff.field,
-      value: diff.after ?? diff.before,
-      prevValue: diff.before,
-      op: diff.op,
-      note: diff.note,
+  mode: "happy" | "fallback",
+  fallbackConstraintId: string | null,
+): PlaybackStep[] {
+  const { spec } = feature;
+  if (mode === "happy") {
+    const existing = spec.playbackSteps.filter((s) => s.branch === "happy");
+    if (existing.length > 0) return existing;
+    const happyNodes = spec.nodes.filter((n) => n.nodeType !== "fallback");
+    return happyNodes.map((n, idx) => {
+      const incoming = spec.edges.find((e) => e.target === n.id && e.branch === "happy");
+      return {
+        id: `auto_h_${idx}`,
+        title: `${idx + 1}. ${n.label}`,
+        branch: "happy",
+        activeNodeIds: [n.id],
+        activeEdgeIds: incoming ? [incoming.id] : [],
+        narration: n.summary,
+        durationMs: 2200,
+      };
     });
   }
 
-  return rows;
+  const constraint =
+    spec.constraints.find((c) => c.id === fallbackConstraintId) ??
+    spec.constraints.find((c) => Boolean(c.fallbackEdgeId));
+
+  if (constraint?.fallbackEdgeId) {
+    const matching = spec.playbackSteps.filter(
+      (s) => s.branch === "fallback" && s.activeEdgeIds.includes(constraint.fallbackEdgeId!),
+    );
+    const fbEdge = spec.edges.find((e) => e.id === constraint.fallbackEdgeId);
+    const happySteps = buildStepsForBranch(feature, "happy", null);
+    const interceptIdx = fbEdge
+      ? happySteps.findIndex((s) => s.activeNodeIds.includes(fbEdge.source))
+      : -1;
+    const prefix = interceptIdx >= 0 ? happySteps.slice(0, interceptIdx + 1) : happySteps.slice(0, 1);
+
+    if (matching.length > 0) {
+      return [...prefix, ...matching];
+    }
+    if (fbEdge) {
+      const targetNode = spec.nodes.find((n) => n.id === fbEdge.target);
+      return [
+        ...prefix,
+        {
+          id: `auto_fb_${constraint.id}`,
+          title: `异常拦截：${constraint.label}`,
+          branch: "fallback",
+          activeNodeIds: [fbEdge.source, fbEdge.target],
+          activeEdgeIds: [fbEdge.id],
+          narration: `${constraint.rule} → ${constraint.fallbackBehavior ?? targetNode?.summary ?? "执行兜底响应"}`,
+          durationMs: 3200,
+        },
+      ];
+    }
+  }
+
+  const fallbackSteps = spec.playbackSteps.filter((s) => s.branch === "fallback");
+  return fallbackSteps.length > 0 ? fallbackSteps : buildStepsForBranch(feature, "happy", null);
 }
 
-const NODE_ICON: Record<SpecNode["nodeType"], typeof Zap> = {
-  trigger: Zap,
-  gate: ShieldAlert,
-  service: Cpu,
-  transform: Cpu,
-  downstream: Database,
-  fallback: AlertTriangle,
-};
+function renderNodeIcon(nodeType: SpecNode["nodeType"]) {
+  switch (nodeType) {
+    case "trigger":
+      return <Zap className="w-3.5 h-3.5" />;
+    case "gate":
+      return <ShieldAlert className="w-3.5 h-3.5" />;
+    case "service":
+      return <Cpu className="w-3.5 h-3.5" />;
+    case "transform":
+    case "downstream":
+      return <Database className="w-3.5 h-3.5" />;
+    case "fallback":
+      return <AlertOctagon className="w-3.5 h-3.5" />;
+  }
+}
 
 export function RemotionSpecStudio({
   feature,
   focusedNodeId,
   nodeProgress,
   onEditSpec,
+  onDeleteFeature,
   onDeriveTasks,
 }: RemotionSpecStudioProps) {
-  const spec = feature.spec;
-  const [viewMode, setViewMode] = useState<"cinema" | "topology">("cinema");
+  const { spec } = feature;
+  const [viewMode, setViewMode] = useState<"flow" | "topology">("flow");
   const [branchMode, setBranchMode] = useState<"happy" | "fallback">("happy");
   const [activeFallbackConstraintId, setActiveFallbackConstraintId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [loop, setLoop] = useState(true);
-  const [speed, setSpeed] = useState<0.5 | 1 | 2>(1);
   const [playheadMs, setPlayheadMs] = useState(0);
+  const [speed, setSpeed] = useState<0.5 | 1 | 2>(1);
+  const [loop, setLoop] = useState(true);
   const [contractFirst, setContractFirst] = useState(true);
   const [deriving, setDeriving] = useState(false);
+  const [showRawJson, setShowRawJson] = useState(false);
+
   const trackRef = useRef<HTMLDivElement>(null);
 
-  const allSteps = useMemo(() => buildDefaultPlaybackSteps(spec), [spec]);
-
-  // Constraints that have fallback paths
   const fallbackConstraints = useMemo(
     () => spec.constraints.filter((c) => Boolean(c.fallbackEdgeId)),
     [spec.constraints],
   );
 
-  // Build active sequence of storyboard steps for the selected branch
-  const activeSteps = useMemo(() => {
-    const happySteps = allSteps.filter((s) => s.branch === "happy");
-    if (branchMode === "happy") {
-      return happySteps.length > 0 ? happySteps : allSteps;
-    }
+  const activeSteps = useMemo(
+    () => buildStepsForBranch(feature, branchMode, activeFallbackConstraintId),
+    [feature, branchMode, activeFallbackConstraintId],
+  );
 
-    // Fallback branch: play happy steps up to the triggering gate, then deflect into the fallback step!
-    const fallbackSteps = allSteps.filter((s) => s.branch === "fallback");
-    const chosenFallback =
-      (activeFallbackConstraintId
-        ? fallbackSteps.find((s) => s.triggeredByConstraintId === activeFallbackConstraintId)
-        : undefined) ?? fallbackSteps[0];
-
-    if (!chosenFallback) return happySteps.length > 0 ? happySteps : allSteps;
-
-    const gateNodeId = chosenFallback.activeNodeIds[0];
-    const prefix: PlaybackStep[] = [];
-    for (const hs of happySteps) {
-      prefix.push(hs);
-      if (gateNodeId && hs.activeNodeIds.includes(gateNodeId)) {
-        break;
-      }
-    }
-    return [...prefix, chosenFallback];
-  }, [allSteps, branchMode, activeFallbackConstraintId]);
-
-  // Compute exact timeline offsets per scene
-  const timelineSegments = useMemo(() => {
+  const timelineSegments = useMemo<TimelineSegment[]>(() => {
     let cursor = 0;
     return activeSteps.map((step, index) => {
-      const startMs = cursor;
-      const durationMs = step.durationMs || 1800;
+      const durationMs = Math.max(1400, step.durationMs || 2200);
+      const seg: TimelineSegment = {
+        step,
+        index,
+        startMs: cursor,
+        endMs: cursor + durationMs,
+        durationMs,
+      };
       cursor += durationMs;
-      return { step, index, startMs, endMs: cursor, durationMs };
+      return seg;
     });
   }, [activeSteps]);
 
-  const totalDurationMs = Math.max(
-    1000,
-    timelineSegments[timelineSegments.length - 1]?.endMs ?? 1000,
+  const totalDurationMs = useMemo(
+    () => Math.max(1000, timelineSegments.reduce((sum, s) => sum + s.durationMs, 0)),
+    [timelineSegments],
   );
 
-  // Reset playhead when switching feature or branch
   useEffect(() => {
     setPlayheadMs(0);
     setIsPlaying(false);
+    setShowRawJson(false);
   }, [feature.id, branchMode, activeFallbackConstraintId]);
 
-  // Jump to topology if an external task specifically requested a flow node focus
   useEffect(() => {
     if (focusedNodeId) {
       const matchSeg = timelineSegments.find((seg) =>
@@ -246,9 +238,8 @@ export function RemotionSpecStudio({
     }
   }, [focusedNodeId, timelineSegments]);
 
-  // Smooth 60fps requestAnimationFrame playhead advancement
   useEffect(() => {
-    if (!isPlaying || viewMode !== "cinema") return;
+    if (!isPlaying || viewMode !== "flow") return;
     let rafId = 0;
     let lastTs = performance.now();
 
@@ -281,9 +272,8 @@ export function RemotionSpecStudio({
   const activeStepIndex = currentSegment?.index ?? 0;
   const activeStep = currentSegment?.step ?? activeSteps[0];
 
-  // Keyboard controls (Space play/pause, Left/Right step scene)
   useEffect(() => {
-    if (viewMode !== "cinema") return;
+    if (viewMode !== "flow") return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -314,28 +304,28 @@ export function RemotionSpecStudio({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [viewMode, timelineSegments, activeStepIndex]);
 
-  const triggerFallbackConstraint = useCallback((constraint: SpecConstraint) => {
-    setBranchMode("fallback");
-    setActiveFallbackConstraintId(constraint.id);
-    setTimeout(() => {
-      setIsPlaying(true);
-    }, 30);
-  }, []);
+  const triggerFallbackConstraint = useCallback(
+    (constraint: SpecConstraint) => {
+      if (branchMode === "fallback" && activeFallbackConstraintId === constraint.id) {
+        setBranchMode("happy");
+        setActiveFallbackConstraintId(null);
+        return;
+      }
+      setBranchMode("fallback");
+      setActiveFallbackConstraintId(constraint.id);
+      setTimeout(() => {
+        setIsPlaying(true);
+      }, 30);
+    },
+    [branchMode, activeFallbackConstraintId],
+  );
 
   const nodeMap = useMemo(() => new Map(spec.nodes.map((n) => [n.id, n])), [spec.nodes]);
   const primaryActiveNodeId =
     activeStep?.activeNodeIds[activeStep.activeNodeIds.length - 1] ?? spec.nodes[0]?.id;
   const activeNode = primaryActiveNodeId ? nodeMap.get(primaryActiveNodeId) ?? null : null;
 
-  const activeNodeConstraints = useMemo(
-    () =>
-      activeNode
-        ? spec.constraints.filter((c) => c.targetType === "node" && c.targetId === activeNode.id)
-        : [],
-    [spec.constraints, activeNode],
-  );
-
-  // Ordered main pipeline nodes for the stage
+  // Ordered pipeline nodes for the active branch
   const pipelineNodes = useMemo(() => {
     const orderedIds: string[] = [];
     for (const seg of timelineSegments) {
@@ -351,30 +341,16 @@ export function RemotionSpecStudio({
     pipelineNodes.findIndex((n) => n.id === activeNode?.id),
   );
 
-  // State machine transitions extracted from nodes in the current pipeline
   const stateTransitions = useMemo(() => {
     return pipelineNodes
       .filter((n) => Boolean(n.stateTransition))
       .map((n) => ({ nodeId: n.id, transition: n.stateTransition! }));
   }, [pipelineNodes]);
 
-  // Live cumulative JSON payload with frame diff annotations
-  const payloadRows = useMemo(
-    () => computeCumulativePayload(feature, activeSteps, activeStepIndex),
-    [feature, activeSteps, activeStepIndex],
+  const initialPayloadEntries = useMemo(
+    () => Object.entries(spec.trigger.initialPayload ?? {}),
+    [spec.trigger.initialPayload],
   );
-
-  const mutationStats = useMemo(() => {
-    let added = 0;
-    let modified = 0;
-    let removed = 0;
-    for (const r of payloadRows) {
-      if (r.op === "add") added++;
-      else if (r.op === "modify") modified++;
-      else if (r.op === "remove") removed++;
-    }
-    return { added, modified, removed };
-  }, [payloadRows]);
 
   const scrubToClientX = (clientX: number) => {
     const el = trackRef.current;
@@ -388,22 +364,39 @@ export function RemotionSpecStudio({
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <div
-          className="px-4 py-1.5 border-b flex items-center justify-between gap-2 text-xs"
+          className="px-3.5 py-2 border-b flex items-center justify-between gap-2 shrink-0"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
         >
-          <span className="text-ink-secondary">全景有向拓扑图模式（ELK 自动排版）</span>
-          <button
-            type="button"
-            onClick={() => setViewMode("cinema")}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer"
-            style={{ background: "var(--accent-cobalt)" }}
-          >
-            <Film className="w-3.5 h-3.5" /> 返回 Remotion 演播室
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setViewMode("flow")}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium surface-subtle text-ink hover:opacity-90 cursor-pointer"
+            >
+              <Workflow className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+              返回分步演示
+            </button>
+            <span className="text-xs text-ink-muted">全景流图模式（可缩放拖拽查看全部节点与连线）</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onEditSpec}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
+              style={{ borderColor: "var(--border-strong)" }}
+            >
+              <Edit3 className="w-3.5 h-3.5" /> 编辑需求
+            </button>
+            <InlineDeleteButton
+              onConfirm={onDeleteFeature}
+              ariaLabel={`删除需求「${feature.title}」`}
+              label="删除"
+            />
+          </div>
         </div>
         <FlowCanvas
           feature={feature}
-          focusedNodeId={focusedNodeId}
+          focusedNodeId={focusedNodeId ?? null}
           nodeProgress={nodeProgress}
           onEditSpec={onEditSpec}
           onDeriveTasks={onDeriveTasks}
@@ -412,93 +405,119 @@ export function RemotionSpecStudio({
     );
   }
 
-  const isFallbackScene = activeStep?.branch === "fallback" || activeNode?.nodeType === "fallback";
   const playheadPct = Math.min(100, Math.max(0, (playheadMs / totalDurationMs) * 100));
+  const isFallbackScene = activeStep?.branch === "fallback" || activeNode?.nodeType === "fallback";
+  const activeNodeTypeMeta = activeNode
+    ? NODE_TYPE_META[activeNode.nodeType]
+    : NODE_TYPE_META.service;
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden surface-canvas">
-      {/* Compact Studio Control Strip */}
+      {/* Clean Action Toolbar */}
       <div
-        className="px-3.5 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
+        className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
       >
-        {/* Left: Mode Switch + Branch Selectors */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* View Mode Segmented Control */}
           <div
-            className="inline-flex p-0.5 rounded-lg border"
-            style={{ borderColor: "var(--border)", background: "var(--bg-canvas)" }}
+            className="inline-flex rounded-lg p-0.5 border text-xs"
+            style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
           >
             <button
               type="button"
-              onClick={() => setViewMode("cinema")}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-              style={{ background: "var(--accent-cobalt)" }}
+              onClick={() => setViewMode("flow")}
+              aria-pressed={viewMode === "flow"}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold cursor-pointer"
+              style={{ background: "var(--accent-cobalt)", color: "#ffffff" }}
             >
-              <Film className="w-3.5 h-3.5" /> Remotion 演播室
+              <Workflow className="w-3.5 h-3.5" />
+              分步演示
             </button>
             <button
               type="button"
-              onClick={() => setViewMode("topology")}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-ink-secondary hover:text-ink cursor-pointer whitespace-nowrap"
+              onClick={() => {
+                setIsPlaying(false);
+                setViewMode("topology");
+              }}
+              aria-pressed={false}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium text-ink-secondary hover:text-ink cursor-pointer"
             >
-              <Network className="w-3.5 h-3.5" /> 全景拓扑图
+              <Network className="w-3.5 h-3.5" />
+              全景流图
             </button>
           </div>
 
-          <div
-            className="inline-flex p-0.5 rounded-lg border"
-            style={{ borderColor: "var(--border)", background: "var(--bg-canvas)" }}
-          >
+          <span className="text-ink-muted hidden sm:inline">|</span>
+
+          {/* Path / Fallback Switcher using human-readable business constraint names */}
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => {
                 setBranchMode("happy");
                 setActiveFallbackConstraintId(null);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap"
+              aria-pressed={branchMode === "happy"}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer border"
               style={{
-                background: branchMode === "happy" ? "var(--accent-emerald)" : "transparent",
-                color: branchMode === "happy" ? "#fff" : "var(--ink-secondary)",
+                background:
+                  branchMode === "happy"
+                    ? "color-mix(in oklab, var(--accent-emerald) 14%, transparent)"
+                    : "transparent",
+                borderColor:
+                  branchMode === "happy" ? "var(--accent-emerald)" : "var(--border-strong)",
+                color: branchMode === "happy" ? "var(--accent-emerald)" : "var(--ink-secondary)",
               }}
             >
-              <ShieldCheck className="w-3.5 h-3.5" /> 正常主路径
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              正常流程
             </button>
+
             {fallbackConstraints.map((c) => {
-              const active =
-                branchMode === "fallback" &&
-                (activeFallbackConstraintId === c.id ||
-                  (!activeFallbackConstraintId && c.id === fallbackConstraints[0]?.id));
+              const selected = branchMode === "fallback" && activeFallbackConstraintId === c.id;
               return (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => triggerFallbackConstraint(c)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap"
+                  aria-pressed={selected}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer border"
                   style={{
-                    background: active ? "var(--accent-crimson)" : "transparent",
-                    color: active ? "#fff" : "var(--ink-secondary)",
+                    background: selected
+                      ? "color-mix(in oklab, var(--accent-crimson) 14%, transparent)"
+                      : "transparent",
+                    borderColor: selected ? "var(--accent-crimson)" : "var(--border-strong)",
+                    color: selected ? "var(--accent-crimson)" : "var(--ink-secondary)",
                   }}
+                  title={`模拟触发「${c.label}」拦截并查看兜底路径`}
                 >
-                  <AlertTriangle className="w-3 h-3" />
-                  <span>{c.errorCode?.split(" ")[0] || c.label}</span>
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>{c.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Right: Edit Spec + Graph-to-Tasks */}
-        <div className="flex items-center gap-2">
+        {/* Right Actions: Edit, Inline-Confirm Delete, Derive Tasks */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onEditSpec}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
             style={{ borderColor: "var(--border-strong)" }}
           >
-            <Edit3 className="w-3.5 h-3.5" /> 编辑 6 维 Spec
+            <Edit3 className="w-3.5 h-3.5" /> 编辑需求
           </button>
 
-          <label className="hidden xl:inline-flex items-center gap-1.5 text-xs text-ink-secondary cursor-pointer select-none whitespace-nowrap">
+          <InlineDeleteButton
+            onConfirm={onDeleteFeature}
+            ariaLabel={`删除需求「${feature.title}」`}
+            label="删除"
+          />
+
+          <label className="hidden md:inline-flex items-center gap-1.5 text-xs text-ink-secondary cursor-pointer select-none pl-1">
             <input
               type="checkbox"
               checked={contractFirst}
@@ -506,6 +525,7 @@ export function RemotionSpecStudio({
             />
             契约先行
           </label>
+
           <button
             type="button"
             disabled={deriving}
@@ -517,494 +537,696 @@ export function RemotionSpecStudio({
                 setDeriving(false);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
             style={{ background: "var(--accent-cobalt)" }}
           >
-            <GitFork className="w-3.5 h-3.5" />
-            {deriving ? "派生中..." : "一键派生任务"}
+            <GitBranch className="w-3.5 h-3.5" />
+            {deriving ? "拆解中..." : "生成研发任务"}
           </button>
         </div>
       </div>
 
-      {/* Center High-Density Remotion Cinema Viewport */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-3">
-        <div
-          className="h-full min-h-[410px] rounded-2xl border overflow-hidden flex flex-col shadow-sm"
-          style={{
-            background: "#0f1116",
-            borderColor: "var(--border-strong)",
-            color: "#f2f3f5",
-          }}
-        >
-          {/* Cinema Telemetry HUD */}
-          <div
-            className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs shrink-0"
-            style={{ borderColor: "#222631", background: "#14171f" }}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className="font-mono text-[11px] font-bold px-2 py-0.5 rounded tabular-nums"
-                style={{
-                  background: isFallbackScene
-                    ? "rgba(239,68,68,0.18)"
-                    : "rgba(59,130,246,0.18)",
-                  color: isFallbackScene ? "#f87171" : "#60a5fa",
-                }}
-              >
-                {formatTimecode(playheadMs)} / {formatTimecode(totalDurationMs)}
-              </span>
-              <span className="font-mono text-[11px] text-[#9ca3af] tabular-nums">
-                SCENE {String(activeStepIndex + 1).padStart(2, "0")}/
-                {String(activeSteps.length).padStart(2, "0")}
-              </span>
-              <span className="font-semibold text-[#f3f4f6] truncate">
-                {activeStep?.title}
-              </span>
+      {/* Main Business-First Content Area */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-4">
+        <div className="max-w-[1400px] mx-auto space-y-3.5">
+          {/* 1. Business Purpose + Core Entity State Machine Ribbon */}
+          <section className="surface-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-2 text-xs text-ink-muted">
+                <span className="font-semibold text-ink">业务目标</span>
+                {spec.dataEntities.length > 0 && (
+                  <>
+                    <span>·</span>
+                    <span>
+                      核心实体：
+                      <strong className="text-ink-secondary font-medium">
+                        {spec.dataEntities.map((e) => e.name).join("、")}
+                      </strong>
+                    </span>
+                  </>
+                )}
+              </div>
+              <p className="text-xs text-ink-secondary m-0 leading-relaxed">{spec.summary}</p>
             </div>
 
-            {/* Live Entity State Machine Ribbon */}
-            <div className="flex items-center gap-1.5 text-[11px] font-mono overflow-x-auto">
-              <span className="text-[#6b7280] uppercase text-[10px]">STATE</span>
-              {stateTransitions.length === 0 ? (
-                <span className="text-[#9ca3af]">{spec.trigger.entryPoint}</span>
-              ) : (
-                stateTransitions.map((st, idx) => {
-                  const isCurrent = st.nodeId === activeNode?.id;
-                  const reached =
+            {stateTransitions.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                <span className="text-[11px] font-medium text-ink-muted mr-0.5">状态流转</span>
+                {stateTransitions.map((st, idx) => {
+                  const isReached =
                     pipelineNodes.findIndex((n) => n.id === st.nodeId) <= activePipelineIdx;
+                  const isHere = st.nodeId === activeNode?.id;
                   return (
-                    <div key={`${st.nodeId}-${idx}`} className="flex items-center gap-1 shrink-0">
-                      <span
-                        className="px-1.5 py-0.5 rounded transition-all"
-                        style={{
-                          background: isCurrent
-                            ? isFallbackScene
-                              ? "rgba(239,68,68,0.25)"
-                              : "rgba(16,185,129,0.22)"
-                            : "rgba(255,255,255,0.05)",
-                          color: isCurrent
-                            ? isFallbackScene
-                              ? "#fca5a5"
-                              : "#34d399"
-                            : reached
-                              ? "#d1d5db"
-                              : "#6b7280",
-                          border: isCurrent
-                            ? `1px solid ${isFallbackScene ? "#ef4444" : "#10b981"}`
-                            : "1px solid transparent",
-                        }}
-                      >
-                        {st.transition.from} → {st.transition.to}
-                      </span>
-                    </div>
+                    <span
+                      key={`${st.nodeId}-${idx}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] transition-colors"
+                      style={{
+                        borderColor: isHere
+                          ? isFallbackScene
+                            ? "var(--accent-crimson)"
+                            : "var(--accent-cobalt)"
+                          : isReached
+                            ? "var(--accent-emerald)"
+                            : "var(--border)",
+                        background: isHere
+                          ? isFallbackScene
+                            ? "color-mix(in oklab, var(--accent-crimson) 12%, transparent)"
+                            : "color-mix(in oklab, var(--accent-cobalt) 12%, transparent)"
+                          : isReached
+                            ? "color-mix(in oklab, var(--accent-emerald) 10%, transparent)"
+                            : "var(--bg-canvas)",
+                        color: isHere
+                          ? isFallbackScene
+                            ? "var(--accent-crimson)"
+                            : "var(--accent-cobalt)"
+                          : isReached
+                            ? "var(--accent-emerald)"
+                            : "var(--ink-muted)",
+                      }}
+                    >
+                      <span>{st.transition.from}</span>
+                      <ArrowRight className="w-3 h-3" />
+                      <span className="font-semibold">{st.transition.to}</span>
+                    </span>
                   );
-                })
-              )}
-            </div>
-          </div>
+                })}
+              </div>
+            )}
+          </section>
 
-          {/* Main Split Composition Grid (7 cols Motion Stage + 5 cols Morphing JSON Console) */}
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#222631]">
-            {/* LEFT 7 COLS: Choreographed Signal Pipeline + Spotlight + Compact 6D Matrix */}
-            <div className="lg:col-span-7 p-4 flex flex-col justify-between gap-3.5 min-h-0 overflow-y-auto">
-              {/* 1. Choreographed Execution Rail */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-[10.5px] font-mono text-[#9ca3af]">
-                  <span>EXECUTION CHOREOGRAPHY · {spec.trigger.entryPoint}</span>
-                  <span>
-                    {isFallbackScene ? "⚠ INTERCEPTED → FALLBACK" : "● SIGNAL STREAMING"}
+          {/* 2. Two-Column Core Architecture: Left 7 Cols (Upstream -> Data Flow -> Downstream), Right 5 Cols (Constraints & Scope) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+            {/* LEFT 7 COLS: End-to-End Business & Data Flow */}
+            <div className="lg:col-span-7 space-y-3.5">
+              {/* Upstream Trigger Card */}
+              <section className="surface-card rounded-xl p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                    <span
+                      className="w-5 h-5 rounded-md flex items-center justify-center"
+                      style={{
+                        background: "color-mix(in oklab, var(--accent-cobalt) 14%, transparent)",
+                        color: "var(--accent-cobalt)",
+                      }}
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                    </span>
+                    <span>上游触发</span>
+                    <span className="font-normal text-ink-secondary">· {spec.trigger.actor}</span>
+                  </div>
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded-md surface-subtle text-ink">
+                    {spec.trigger.entryPoint}
                   </span>
                 </div>
 
-                <div className="relative pt-2 pb-1">
-                  {/* Base rail */}
-                  <div
-                    className="absolute left-6 right-6 top-[26px] h-[2px]"
-                    style={{ background: "#262b38" }}
-                  />
-                  {/* Live animated signal beam */}
-                  <motion.div
-                    className="absolute left-6 top-[25px] h-[4px] rounded-full"
-                    style={{
-                      background: isFallbackScene ? "#ef4444" : "#3b82f6",
-                      boxShadow: isFallbackScene
-                        ? "0 0 12px rgba(239,68,68,0.75)"
-                        : "0 0 12px rgba(59,130,246,0.75)",
-                    }}
-                    animate={{
-                      width:
-                        pipelineNodes.length > 1
-                          ? `calc((100% - 48px) * ${activePipelineIdx / (pipelineNodes.length - 1)})`
-                          : "0%",
-                    }}
-                    transition={{ type: "spring", stiffness: 260, damping: 28 }}
-                  />
+                {spec.trigger.description && (
+                  <p className="text-xs text-ink-secondary m-0 leading-relaxed">
+                    {spec.trigger.description}
+                  </p>
+                )}
 
-                  <div
-                    className="relative grid gap-2"
+                {initialPayloadEntries.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[11px] text-ink-muted">带入关键数据：</span>
+                    {initialPayloadEntries.map(([k, v]) => (
+                      <span
+                        key={k}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border"
+                        style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
+                      >
+                        <span className="font-mono font-medium text-ink">{k}</span>
+                        <span className="text-ink-muted">=</span>
+                        <span className="font-mono text-ink-secondary">{String(v)}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Animated Data Flow Pipeline + Active Step Business & Data Card */}
+              <section
+                className="surface-card rounded-xl overflow-hidden border"
+                style={{
+                  borderColor: isFallbackScene ? "var(--accent-crimson)" : "var(--border-strong)",
+                }}
+              >
+                {/* Pipeline Header */}
+                <div
+                  className="px-4 py-2.5 border-b flex items-center justify-between gap-2 text-xs"
+                  style={{
+                    borderColor: "var(--border)",
+                    background: isFallbackScene
+                      ? "color-mix(in oklab, var(--accent-crimson) 8%, var(--bg-canvas))"
+                      : "var(--bg-canvas)",
+                  }}
+                >
+                  <div className="flex items-center gap-2 font-semibold text-ink">
+                    <Layers
+                      className="w-3.5 h-3.5"
+                      style={{
+                        color: isFallbackScene ? "var(--accent-crimson)" : "var(--accent-cobalt)",
+                      }}
+                    />
+                    <span>数据流转路径</span>
+                    <span className="font-mono text-[11px] font-normal text-ink-muted">
+                      第 {activeStepIndex + 1} / {timelineSegments.length} 步
+                    </span>
+                  </div>
+                  <span
+                    className="text-[11px] font-medium px-2 py-0.5 rounded-full"
                     style={{
-                      gridTemplateColumns: `repeat(${Math.max(1, pipelineNodes.length)}, minmax(0, 1fr))`,
+                      background: isFallbackScene
+                        ? "color-mix(in oklab, var(--accent-crimson) 14%, transparent)"
+                        : "color-mix(in oklab, var(--accent-emerald) 14%, transparent)",
+                      color: isFallbackScene ? "var(--accent-crimson)" : "var(--accent-emerald)",
                     }}
                   >
+                    {isFallbackScene ? "异常拦截演示中" : "正常主流程"}
+                  </span>
+                </div>
+
+                {/* Horizontal Animated Node Pipeline */}
+                <div className="px-4 py-4 border-b" style={{ borderColor: "var(--border)" }}>
+                  <div className="relative flex items-start justify-between gap-1.5">
+                    {/* Background Rail */}
+                    <div
+                      className="absolute top-[19px] left-6 right-6 h-[2px] rounded-full"
+                      style={{ background: "var(--border)" }}
+                    />
+                    {/* Animated Signal Beam */}
+                    {pipelineNodes.length > 1 && (
+                      <motion.div
+                        className="absolute top-[19px] left-6 h-[2px] rounded-full"
+                        style={{
+                          background: isFallbackScene
+                            ? "var(--accent-crimson)"
+                            : "var(--accent-cobalt)",
+                        }}
+                        animate={{
+                          width: `calc(${(activePipelineIdx / Math.max(1, pipelineNodes.length - 1)) * 100}% - 48px * ${
+                            activePipelineIdx / Math.max(1, pipelineNodes.length - 1)
+                          })`,
+                        }}
+                        transition={{ duration: 0.3, ease: "easeOut" }}
+                      />
+                    )}
+
                     {pipelineNodes.map((node, idx) => {
-                      const Icon = NODE_ICON[node.nodeType];
-                      const isCurrent = idx === activePipelineIdx;
-                      const isPassed = idx < activePipelineIdx;
-                      const isFb = node.nodeType === "fallback";
-                      const isGate = node.nodeType === "gate";
-                      const accent = isFb
-                        ? "#ef4444"
-                        : isGate
-                          ? "#f59e0b"
-                          : node.nodeType === "downstream"
-                            ? "#10b981"
-                            : "#3b82f6";
+                      const isActive = node.id === activeNode?.id;
+                      const isPast = idx < activePipelineIdx;
+                      const isFbNode = node.nodeType === "fallback";
+                      const meta = NODE_TYPE_META[node.nodeType];
+
+                      // Find data capsule label entering this node
+                      const incomingEdge = spec.edges.find(
+                        (e) => e.target === node.id && e.branch === (isFbNode ? "fallback" : "happy"),
+                      );
 
                       return (
                         <button
                           key={node.id}
                           type="button"
                           onClick={() => {
-                            const targetSeg = timelineSegments.find((s) =>
-                              s.step.activeNodeIds[s.step.activeNodeIds.length - 1] === node.id,
+                            setIsPlaying(false);
+                            const match = timelineSegments.find((s) =>
+                              s.step.activeNodeIds.includes(node.id),
                             );
-                            if (targetSeg) {
-                              setIsPlaying(false);
-                              setPlayheadMs(targetSeg.startMs + 20);
-                            }
+                            if (match) setPlayheadMs(match.startMs + 20);
                           }}
-                          className="flex flex-col items-center gap-1.5 text-center group cursor-pointer"
+                          className="relative z-10 flex-1 min-w-0 flex flex-col items-center gap-1.5 cursor-pointer group px-1"
                         >
                           <motion.div
-                            animate={{
-                              scale: isCurrent ? 1.15 : 1,
-                              borderColor: isCurrent || isPassed ? accent : "#303646",
-                            }}
-                            transition={{ type: "spring", stiffness: 360, damping: 24 }}
-                            className="w-9 h-9 rounded-xl flex items-center justify-center border-2 relative z-10"
+                            animate={{ scale: isActive ? 1.12 : 1 }}
+                            transition={{ duration: 0.2 }}
+                            className="w-9 h-9 rounded-xl flex items-center justify-center border-2 transition-colors"
                             style={{
-                              background: isCurrent
-                                ? accent
-                                : isPassed
-                                  ? "#1a202d"
-                                  : "#14171f",
-                              color: isCurrent ? "#fff" : isPassed ? accent : "#6b7280",
-                              boxShadow: isCurrent ? `0 0 18px ${accent}66` : "none",
+                              background: isActive
+                                ? isFbNode
+                                  ? "var(--accent-crimson)"
+                                  : "var(--accent-cobalt)"
+                                : isPast
+                                  ? "color-mix(in oklab, var(--accent-emerald) 14%, var(--bg-surface))"
+                                  : "var(--bg-surface)",
+                              borderColor: isActive
+                                ? isFbNode
+                                  ? "var(--accent-crimson)"
+                                  : "var(--accent-cobalt)"
+                                : isPast
+                                  ? "var(--accent-emerald)"
+                                  : "var(--border-strong)",
+                              color: isActive
+                                ? "#ffffff"
+                                : isPast
+                                  ? "var(--accent-emerald)"
+                                  : meta.color,
+                              boxShadow: isActive
+                                ? `0 6px 18px -4px color-mix(in oklab, ${
+                                    isFbNode ? "var(--accent-crimson)" : "var(--accent-cobalt)"
+                                  } 55%, transparent)`
+                                : "none",
                             }}
                           >
-                            <Icon className="w-4 h-4" />
+                            {renderNodeIcon(node.nodeType)}
                           </motion.div>
-                          <span
-                            className="text-[11px] leading-tight line-clamp-2 px-0.5 transition-colors"
-                            style={{
-                              color: isCurrent ? "#ffffff" : isPassed ? "#d1d5db" : "#6b7280",
-                              fontWeight: isCurrent ? 600 : 400,
-                            }}
+
+                          <div
+                            className="text-[11px] text-center leading-tight line-clamp-2 font-medium"
+                            style={{ color: isActive ? "var(--ink-primary)" : "var(--ink-secondary)" }}
                           >
                             {node.label}
-                          </span>
+                          </div>
+
+                          {incomingEdge?.capsuleLabel && (
+                            <span
+                              className="text-[10px] font-mono px-1.5 py-0.5 rounded surface-subtle text-ink-muted truncate max-w-full"
+                              title={`流经数据：${incomingEdge.capsuleLabel}`}
+                            >
+                              {incomingEdge.capsuleLabel}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
                   </div>
                 </div>
-              </div>
 
-              {/* 2. Animated Active Scene Spotlight Card */}
-              <AnimatePresence mode="wait">
-                {activeNode && (
-                  <motion.div
-                    key={`${branchMode}-${activeNode.id}-${activeStepIndex}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.2 }}
-                    className="rounded-xl p-3.5 border space-y-2.5"
-                    style={{
-                      background: isFallbackScene
-                        ? "rgba(239,68,68,0.08)"
-                        : "rgba(255,255,255,0.03)",
-                      borderColor: isFallbackScene ? "rgba(239,68,68,0.45)" : "#282e3d",
-                    }}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="text-[10.5px] font-mono font-bold uppercase px-2 py-0.5 rounded"
-                          style={{
-                            background: isFallbackScene
-                              ? "rgba(239,68,68,0.2)"
-                              : activeNode.nodeType === "gate"
-                                ? "rgba(245,158,11,0.2)"
-                                : "rgba(59,130,246,0.2)",
-                            color: isFallbackScene
-                              ? "#fca5a5"
-                              : activeNode.nodeType === "gate"
-                                ? "#fbbf24"
-                                : "#60a5fa",
-                          }}
-                        >
-                          {activeNode.nodeType}
-                        </span>
-                        <h2 className="text-sm font-bold text-white m-0 truncate">
-                          {activeNode.label}
-                        </h2>
-                      </div>
-                      {activeNode.serviceRef && (
-                        <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#1b202c] text-[#93c5fd]">
-                          {activeNode.serviceRef}
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-[#cbd5e1] m-0 leading-relaxed">
-                      {activeStep?.narration || activeNode.summary}
-                    </p>
-
-                    {/* Trigger Metadata Ribbon on Trigger Scene */}
-                    {activeNode.nodeType === "trigger" && (
-                      <div
-                        className="rounded-lg px-3 py-2 border flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]"
-                        style={{
-                          background: "rgba(59,130,246,0.08)",
-                          borderColor: "rgba(59,130,246,0.28)",
-                        }}
-                      >
-                        <span className="text-[#93c5fd] font-mono">
-                          ① 触发方: <strong className="text-white">{spec.trigger.actor}</strong>
-                        </span>
-                        <span className="text-[#93c5fd] font-mono">
-                          入口: <strong className="text-white">{spec.trigger.entryPoint}</strong>
-                        </span>
-                        <span className="text-[#9ca3af] font-mono uppercase">
-                          [{spec.trigger.kind}]
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Active Constraint Security Gate Bar (interactive!) */}
-                    {activeNodeConstraints.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
-                        {activeNodeConstraints.map((c) => (
-                          <div
-                            key={c.id}
-                            className="rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 border"
+                {/* Active Step Detail: Business Action + Human-Readable Data Flow Changes */}
+                <AnimatePresence mode="wait">
+                  {activeNode && (
+                    <motion.div
+                      key={`${activeNode.id}-${activeStepIndex}`}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18 }}
+                      className="p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0"
                             style={{
-                              background: "rgba(245,158,11,0.08)",
-                              borderColor: "rgba(245,158,11,0.35)",
+                              background: `color-mix(in oklab, ${activeNodeTypeMeta.color} 14%, transparent)`,
+                              color: activeNodeTypeMeta.color,
                             }}
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-semibold text-[#fbbf24] flex items-center gap-1.5">
-                                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                                <span>{c.label}</span>
-                                {c.slaMs && (
-                                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#272115] text-[#fcd34d]">
-                                    SLA &lt; {c.slaMs}ms
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-[#d1d5db] mt-0.5">{c.rule}</div>
-                            </div>
-                            {c.fallbackEdgeId && (
-                              <button
-                                type="button"
-                                onClick={() => triggerFallbackConstraint(c)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold text-white cursor-pointer shrink-0"
-                                style={{ background: "#dc2626" }}
-                              >
-                                模拟拦截 ({c.errorCode?.split(" ")[0] || "Fallback"})
-                                <ArrowRight className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                        ))}
+                            {activeNodeTypeMeta.label}
+                          </span>
+                          <h2 className="text-sm font-bold text-ink m-0 truncate">
+                            {activeNode.label}
+                          </h2>
+                        </div>
+                        {activeNode.serviceRef && (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded surface-subtle text-ink-secondary">
+                            服务：{activeNode.serviceRef}
+                          </span>
+                        )}
                       </div>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
 
-              {/* 3. High-Density Synchronized 6-Dimension Telemetry Matrix */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
-                {/* Downstream Targets */}
-                <div className="rounded-xl p-2.5 border border-[#222631] bg-[#13161e] space-y-1.5">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#9ca3af] flex items-center gap-1.5">
-                    <Database className="w-3 h-3 text-[#34d399]" />
-                    ⑤ 下游落点 ({spec.downstream.length})
+                      <p className="text-xs text-ink-secondary m-0 leading-relaxed">
+                        {activeStep?.narration || activeNode.summary}
+                      </p>
+
+                      {/* Human-Readable Data Flow Mutations (replaces noisy raw JSON wall) */}
+                      <div
+                        className="rounded-lg p-3 border space-y-2"
+                        style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ink">
+                            本步数据变化与输出
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowRawJson((v) => !v)}
+                            className="inline-flex items-center gap-1 text-[11px] text-ink-secondary hover:text-ink cursor-pointer"
+                          >
+                            <Code2 className="w-3 h-3" />
+                            <span>{showRawJson ? "收起原始字段" : "查看原始 JSON"}</span>
+                            {showRawJson ? (
+                              <ChevronUp className="w-3 h-3" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+
+                        {activeNode.payloadDiff && activeNode.payloadDiff.length > 0 ? (
+                          <ul className="m-0 p-0 list-none space-y-1.5">
+                            {activeNode.payloadDiff.map((diff, idx) => {
+                              const badge =
+                                diff.op === "add"
+                                  ? { text: "新增", color: "var(--accent-emerald)" }
+                                  : diff.op === "modify"
+                                    ? { text: "变更", color: "var(--accent-amber)" }
+                                    : { text: "移除", color: "var(--accent-crimson)" };
+                              return (
+                                <li
+                                  key={`${diff.field}-${idx}`}
+                                  className="flex flex-wrap items-baseline gap-2 text-xs leading-relaxed"
+                                >
+                                  <span
+                                    className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded shrink-0"
+                                    style={{
+                                      background: `color-mix(in oklab, ${badge.color} 14%, transparent)`,
+                                      color: badge.color,
+                                    }}
+                                  >
+                                    {badge.text}
+                                  </span>
+                                  <span className="font-mono font-semibold text-ink">
+                                    {diff.field}
+                                  </span>
+                                  <span className="font-mono text-[11.5px] text-ink-secondary">
+                                    {diff.op === "modify" ? (
+                                      <>
+                                        <span className="line-through text-ink-muted mr-1">
+                                          {JSON.stringify(diff.before)}
+                                        </span>
+                                        → <strong className="text-ink">{JSON.stringify(diff.after)}</strong>
+                                      </>
+                                    ) : diff.op === "add" ? (
+                                      <>＝ <strong className="text-ink">{JSON.stringify(diff.after)}</strong></>
+                                    ) : (
+                                      <span className="line-through text-ink-muted">
+                                        {JSON.stringify(diff.before)}
+                                      </span>
+                                    )}
+                                  </span>
+                                  {diff.note && (
+                                    <span className="text-[11.5px] text-ink-muted">
+                                      （{diff.note}）
+                                    </span>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : activeNode.payloadSnapshot &&
+                          Object.keys(activeNode.payloadSnapshot).length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {Object.entries(activeNode.payloadSnapshot).map(([k, v]) => (
+                              <span
+                                key={k}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border surface-card"
+                              >
+                                <span className="font-mono font-medium text-ink">{k}</span>
+                                <span className="text-ink-muted">=</span>
+                                <span className="font-mono text-ink-secondary">
+                                  {JSON.stringify(v)}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-ink-muted">
+                            本步透传上游业务数据，无新增字段变更。
+                          </div>
+                        )}
+
+                        {activeNode.stateTransition && (
+                          <div
+                            className="pt-1.5 border-t flex items-center gap-2 text-xs"
+                            style={{ borderColor: "var(--border)" }}
+                          >
+                            <span className="text-ink-muted">状态变化：</span>
+                            <span className="font-medium text-ink">
+                              {activeNode.stateTransition.entity}
+                            </span>
+                            <span className="font-mono text-ink-secondary">
+                              {activeNode.stateTransition.from} →{" "}
+                              <strong style={{ color: activeNodeTypeMeta.color }}>
+                                {activeNode.stateTransition.to}
+                              </strong>
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Optional On-Demand Raw JSON Snapshot for Developers */}
+                        {showRawJson && (
+                          <pre
+                            className="mt-2 p-2.5 rounded-lg border font-mono text-[11px] overflow-x-auto m-0 text-ink-secondary"
+                            style={{
+                              background: "var(--bg-surface)",
+                              borderColor: "var(--border)",
+                            }}
+                          >
+                            {JSON.stringify(
+                              activeNode.payloadSnapshot ?? spec.trigger.initialPayload ?? {},
+                              null,
+                              2,
+                            )}
+                          </pre>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </section>
+
+              {/* Downstream Impact Cards */}
+              <section className="surface-card rounded-xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                    <span
+                      className="w-5 h-5 rounded-md flex items-center justify-center"
+                      style={{
+                        background: "color-mix(in oklab, var(--accent-emerald) 14%, transparent)",
+                        color: "var(--accent-emerald)",
+                      }}
+                    >
+                      <Database className="w-3.5 h-3.5" />
+                    </span>
+                    <span>下游影响与落点 ({spec.downstream.length})</span>
                   </div>
-                  <div className="space-y-1">
-                    {spec.downstream.slice(0, 3).map((d) => {
+                  <span className="text-[11px] text-ink-muted">
+                    流转到对应步骤时自动高亮
+                  </span>
+                </div>
+
+                {spec.downstream.length === 0 ? (
+                  <div className="text-xs text-ink-muted">暂无下游落点定义</div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {spec.downstream.map((d) => {
                       const lit = d.nodeId === activeNode?.id;
                       return (
                         <div
                           key={d.id}
-                          className="flex items-center justify-between gap-2 px-2 py-1 rounded transition-colors"
+                          className="rounded-lg px-3 py-2 border transition-colors space-y-0.5"
                           style={{
-                            background: lit ? "rgba(16,185,129,0.16)" : "rgba(255,255,255,0.03)",
-                            color: lit ? "#6ee7b7" : "#d1d5db",
+                            borderColor: lit ? "var(--accent-emerald)" : "var(--border)",
+                            background: lit
+                              ? "color-mix(in oklab, var(--accent-emerald) 10%, var(--bg-surface))"
+                              : "var(--bg-canvas)",
                           }}
                         >
-                          <span className="font-mono font-semibold truncate">{d.target}</span>
-                          <span className="text-[10px] text-[#9ca3af] shrink-0">{d.kind}</span>
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-mono font-semibold text-ink truncate">
+                              {d.target}
+                            </span>
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded surface-subtle text-ink-secondary shrink-0">
+                              {DOWNSTREAM_KIND_LABEL[d.kind] ?? d.kind}
+                            </span>
+                          </div>
+                          <div className="text-[11.5px] text-ink-secondary leading-snug">
+                            {d.operation}
+                          </div>
                         </div>
                       );
                     })}
                   </div>
-                </div>
-
-                {/* Invariants & Out of Scope */}
-                <div className="rounded-xl p-2.5 border border-[#222631] bg-[#13161e] space-y-1.5">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#9ca3af] flex items-center justify-between">
-                    <span className="flex items-center gap-1.5">
-                      <AlertOctagon className="w-3 h-3 text-[#f87171]" />
-                      ⑥ 不变量 & 边界
-                    </span>
-                    {spec.outOfScope.length > 0 && (
-                      <span className="flex items-center gap-1 text-[#9ca3af]">
-                        <Ban className="w-2.5 h-2.5" /> {spec.outOfScope.length} 不做
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1.5">
-                    {spec.invariants.slice(0, 3).map((inv) => (
-                      <div key={inv.id} className="flex items-start gap-1.5 text-[#d1d5db] leading-snug">
-                        <CheckCircle2
-                          className="w-3 h-3 shrink-0 mt-0.5"
-                          style={{ color: inv.severity === "must" ? "#f87171" : "#60a5fa" }}
-                        />
-                        <span className="line-clamp-2" title={inv.statement}>
-                          {inv.statement}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+                )}
+              </section>
             </div>
 
-            {/* RIGHT 5 COLS: Live Morphing JSON Data Carrier & Frame Diff Terminal */}
-            <div className="lg:col-span-5 flex flex-col min-h-0 bg-[#0b0d11]">
-              <div
-                className="px-3.5 py-2 border-b flex items-center justify-between gap-2 text-[11px] font-mono shrink-0"
-                style={{ borderColor: "#222631", background: "#11141c" }}
-              >
-                <span className="text-[#e5e7eb] font-semibold">LIVE DATA CARRIER · JSON DIFF</span>
-                <div className="flex items-center gap-2 text-[10.5px]">
-                  {mutationStats.added > 0 && (
-                    <span className="text-[#34d399]">+{mutationStats.added} ADD</span>
-                  )}
-                  {mutationStats.modified > 0 && (
-                    <span className="text-[#fbbf24]">~{mutationStats.modified} MOD</span>
-                  )}
-                  {mutationStats.removed > 0 && (
-                    <span className="text-[#f87171]">-{mutationStats.removed} DEL</span>
-                  )}
+            {/* RIGHT 5 COLS: Business Constraints, Fallback Rules, Invariants & Scope */}
+            <div className="lg:col-span-5 space-y-3.5">
+              {/* Constraints & Exception Rules */}
+              <section className="surface-card rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                    <span
+                      className="w-5 h-5 rounded-md flex items-center justify-center"
+                      style={{
+                        background: "color-mix(in oklab, var(--accent-amber) 16%, transparent)",
+                        color: "var(--accent-amber)",
+                      }}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                    </span>
+                    <span>业务约束与异常处理 ({spec.constraints.length})</span>
+                  </div>
+                  <span className="text-[11px] text-ink-muted">点击可演示拦截路径</span>
                 </div>
-              </div>
 
-              <div className="flex-1 overflow-y-auto p-3.5 font-mono text-[12px] leading-relaxed">
-                <div className="text-[#6b7280]">{"{"}</div>
-                <div className="space-y-0.5 pl-2">
-                  {payloadRows.map((row) => {
-                    const isAdd = row.op === "add";
-                    const isMod = row.op === "modify";
-                    const isDel = row.op === "remove";
-                    const bg = isAdd
-                      ? isFallbackScene
-                        ? "rgba(239,68,68,0.16)"
-                        : "rgba(16,185,129,0.14)"
-                      : isMod
-                        ? "rgba(245,158,11,0.16)"
-                        : isDel
-                          ? "rgba(239,68,68,0.14)"
-                          : "transparent";
-                    const gutterColor = isAdd
-                      ? isFallbackScene
-                        ? "#f87171"
-                        : "#34d399"
-                      : isMod
-                        ? "#fbbf24"
-                        : isDel
-                          ? "#f87171"
-                          : "#4b5563";
+                {spec.constraints.length === 0 ? (
+                  <div className="text-xs text-ink-muted py-2">暂未配置约束规则</div>
+                ) : (
+                  <div className="space-y-2">
+                    {spec.constraints.map((c) => {
+                      const isThisFallback =
+                        branchMode === "fallback" && activeFallbackConstraintId === c.id;
+                      const isOnActiveNode =
+                        c.targetType === "node" && c.targetId === activeNode?.id;
+                      const targetNode =
+                        c.targetType === "node" ? nodeMap.get(c.targetId) : undefined;
 
-                    return (
-                      <motion.div
-                        key={`${row.field}-${row.op}-${JSON.stringify(row.value)}`}
-                        initial={row.op !== "unchanged" ? { opacity: 0, x: -6 } : false}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: 0.22 }}
-                        className="rounded px-2 py-0.5 flex items-baseline gap-2"
-                        style={{
-                          background: bg,
-                          borderLeft: `2px solid ${row.op !== "unchanged" ? gutterColor : "transparent"}`,
-                        }}
-                      >
-                        <span className="w-3 shrink-0 font-bold" style={{ color: gutterColor }}>
-                          {isAdd ? "+" : isMod ? "~" : isDel ? "-" : " "}
-                        </span>
-                        <span className="text-[#93c5fd] shrink-0">"{row.field}":</span>
-                        <span className="break-all text-[#f3f4f6]">
-                          {isMod ? (
-                            <>
-                              <span className="line-through text-[#6b7280] mr-1.5">
-                                {JSON.stringify(row.prevValue)}
+                      return (
+                        <div
+                          key={c.id}
+                          className="rounded-lg p-3 border space-y-1.5 transition-colors"
+                          style={{
+                            borderColor: isThisFallback
+                              ? "var(--accent-crimson)"
+                              : isOnActiveNode
+                                ? "var(--accent-amber)"
+                                : "var(--border)",
+                            background: isThisFallback
+                              ? "color-mix(in oklab, var(--accent-crimson) 8%, var(--bg-canvas))"
+                              : isOnActiveNode
+                                ? "color-mix(in oklab, var(--accent-amber) 8%, var(--bg-canvas))"
+                                : "var(--bg-canvas)",
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                              <span
+                                className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded shrink-0"
+                                style={{
+                                  background:
+                                    "color-mix(in oklab, var(--accent-amber) 14%, transparent)",
+                                  color: "var(--accent-amber)",
+                                }}
+                              >
+                                {CONSTRAINT_KIND_LABEL[c.kind] ?? c.kind}
                               </span>
-                              <span className="text-[#fbbf24] font-semibold">
-                                → {JSON.stringify(row.value)}
-                              </span>
-                            </>
-                          ) : (
-                            <span
-                              className={isDel ? "line-through text-[#f87171]" : ""}
-                              style={{
-                                color: isAdd
-                                  ? isFallbackScene
-                                    ? "#fca5a5"
-                                    : "#6ee7b7"
-                                  : undefined,
-                              }}
-                            >
-                              {JSON.stringify(row.value)}
-                            </span>
+                              <span className="text-xs font-semibold text-ink">{c.label}</span>
+                              {c.slaMs && (
+                                <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded surface-subtle text-ink-secondary">
+                                  耗时 &lt; {c.slaMs}ms
+                                </span>
+                              )}
+                            </div>
+
+                            {c.fallbackEdgeId && (
+                              <button
+                                type="button"
+                                onClick={() => triggerFallbackConstraint(c)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer shrink-0"
+                                style={{
+                                  background: isThisFallback
+                                    ? "var(--accent-crimson)"
+                                    : "var(--bg-surface)",
+                                  color: isThisFallback ? "#ffffff" : "var(--accent-crimson)",
+                                  border: "1px solid var(--accent-crimson)",
+                                }}
+                              >
+                                {isThisFallback ? "返回正常流" : "演示拦截"}
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="text-xs text-ink-secondary leading-relaxed">
+                            <strong className="text-ink font-medium">规则：</strong>
+                            {c.rule}
+                          </div>
+
+                          {(c.fallbackBehavior || c.errorCode) && (
+                            <div className="text-[11.5px] text-ink-secondary leading-relaxed">
+                              <strong className="text-ink font-medium">兜底：</strong>
+                              {c.fallbackBehavior ?? "拒绝请求并返回错误码"}
+                              {c.errorCode && (
+                                <span className="font-mono text-[10.5px] ml-1.5 px-1.5 py-0.5 rounded surface-subtle text-ink-muted">
+                                  {c.errorCode}
+                                </span>
+                              )}
+                            </div>
                           )}
-                        </span>
-                        {row.note && (
-                          <span className="text-[10.5px] text-[#6b7280] ml-auto pl-2 shrink-0">
-                            // {row.note}
-                          </span>
-                        )}
-                      </motion.div>
-                    );
-                  })}
-                </div>
-                <div className="text-[#6b7280]">{"}"}</div>
-              </div>
 
-              {/* Out-of-Scope footer inside console */}
-              {spec.outOfScope.length > 0 && (
-                <div
-                  className="px-3.5 py-2 border-t text-[11px] text-[#9ca3af] shrink-0"
-                  style={{ borderColor: "#222631", background: "#11141c" }}
-                >
-                  <span className="font-mono text-[#6b7280] mr-1.5">OUT-OF-SCOPE:</span>
-                  {spec.outOfScope.join(" · ")}
+                          {targetNode && (
+                            <div className="text-[11px] text-ink-muted">
+                              卡点节点：{targetNode.label}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Business Invariants */}
+              <section className="surface-card rounded-xl p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                  <span
+                    className="w-5 h-5 rounded-md flex items-center justify-center"
+                    style={{
+                      background: "color-mix(in oklab, var(--accent-crimson) 14%, transparent)",
+                      color: "var(--accent-crimson)",
+                    }}
+                  >
+                    <AlertOctagon className="w-3.5 h-3.5" />
+                  </span>
+                  <span>核心底线与不变量 ({spec.invariants.length})</span>
                 </div>
-              )}
+                {spec.invariants.length === 0 ? (
+                  <div className="text-xs text-ink-muted">暂无不变量约束</div>
+                ) : (
+                  <ul className="m-0 p-0 list-none space-y-2">
+                    {spec.invariants.map((inv) => (
+                      <li
+                        key={inv.id}
+                        className="flex items-start gap-2 text-xs text-ink-secondary leading-relaxed"
+                      >
+                        <CheckCircle2
+                          className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                          style={{
+                            color:
+                              inv.severity === "must"
+                                ? "var(--accent-crimson)"
+                                : "var(--accent-cobalt)",
+                          }}
+                        />
+                        <span>{inv.statement}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* Out-of-Scope Boundaries */}
+              <section className="surface-card rounded-xl p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                  <span
+                    className="w-5 h-5 rounded-md flex items-center justify-center surface-subtle text-ink-secondary"
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                  </span>
+                  <span>本期不做（需求边界）</span>
+                </div>
+                {spec.outOfScope.length === 0 ? (
+                  <div className="text-xs text-ink-muted">暂未声明排除范围</div>
+                ) : (
+                  <ul className="m-0 pl-4 space-y-1 text-xs text-ink-secondary leading-relaxed">
+                    {spec.outOfScope.map((item, idx) => (
+                      <li key={idx}>{item}</li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Remotion Multi-Track NLE Timeline Scrubber */}
+      {/* Bottom Interactive Step Playback Bar */}
       <div
         className="border-t shrink-0 select-none"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-strong)" }}
       >
-        {/* Transport Controls Row */}
         <div
-          className="px-3.5 py-1.5 border-b flex flex-wrap items-center justify-between gap-2"
+          className="px-4 py-1.5 border-b flex flex-wrap items-center justify-between gap-2"
           style={{ borderColor: "var(--border)" }}
         >
           <div className="flex items-center gap-1.5">
@@ -1015,7 +1237,7 @@ export function RemotionSpecStudio({
                 const prev = timelineSegments[Math.max(0, activeStepIndex - 1)];
                 if (prev) setPlayheadMs(prev.startMs + 20);
               }}
-              aria-label="上一分镜"
+              aria-label="上一步"
               className="p-1.5 rounded-md hover:bg-[var(--bg-subtle)] text-ink-secondary cursor-pointer"
             >
               <SkipBack className="w-3.5 h-3.5" />
@@ -1033,7 +1255,7 @@ export function RemotionSpecStudio({
               }}
             >
               {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {isPlaying ? "暂停" : "播放"}
+              {isPlaying ? "暂停" : "播放演示"}
             </button>
 
             <button
@@ -1044,7 +1266,7 @@ export function RemotionSpecStudio({
                   timelineSegments[Math.min(timelineSegments.length - 1, activeStepIndex + 1)];
                 if (next) setPlayheadMs(next.startMs + 20);
               }}
-              aria-label="下一分镜"
+              aria-label="下一步"
               className="p-1.5 rounded-md hover:bg-[var(--bg-subtle)] text-ink-secondary cursor-pointer"
             >
               <SkipForward className="w-3.5 h-3.5" />
@@ -1056,7 +1278,7 @@ export function RemotionSpecStudio({
                 setIsPlaying(false);
                 setPlayheadMs(0);
               }}
-              aria-label="重置到 00:00"
+              aria-label="重置进度"
               className="p-1.5 rounded-md hover:bg-[var(--bg-subtle)] text-ink-secondary cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -1071,7 +1293,7 @@ export function RemotionSpecStudio({
               className="p-1.5 rounded-md cursor-pointer"
               style={{
                 background: loop
-                  ? "color-mix(in srgb, var(--accent-cobalt) 14%, transparent)"
+                  ? "color-mix(in oklab, var(--accent-cobalt) 14%, transparent)"
                   : "transparent",
                 color: loop ? "var(--accent-cobalt)" : "var(--ink-muted)",
               }}
@@ -1109,28 +1331,25 @@ export function RemotionSpecStudio({
                 </button>
               ))}
             </div>
-            <span className="hidden md:inline font-mono">Space 播放/暂停 · ←/→ 步进 · 拖拽轨道任意定位</span>
+            <span className="hidden md:inline">Space 播放/暂停 · ←/→ 切换步骤 · 拖拽进度条定位</span>
           </div>
         </div>
 
-        {/* 4 Parallel Remotion Tracks + Continuous Red Playhead Needle */}
-        <div className="flex text-[10.5px]">
-          {/* Left Track Labels */}
+        {/* Clean 2-Track Business Step Scrubber */}
+        <div className="flex text-[11px]">
           <div
-            className="w-28 shrink-0 border-r divide-y font-mono text-ink-muted"
+            className="w-24 shrink-0 border-r divide-y text-ink-muted font-medium"
             style={{ borderColor: "var(--border)", background: "var(--bg-canvas)" }}
           >
-            <div className="h-7 px-2.5 flex items-center">SCENES</div>
-            <div className="h-7 px-2.5 flex items-center">DATA DIFF</div>
-            <div className="h-7 px-2.5 flex items-center">CONSTRAINTS</div>
+            <div className="h-7 px-2.5 flex items-center">流转步骤</div>
+            <div className="h-7 px-2.5 flex items-center">规则卡点</div>
           </div>
 
-          {/* Right Scrubbable Track Area */}
           <div
             ref={trackRef}
             role="slider"
             tabIndex={0}
-            aria-label="6 维演播室时间轴"
+            aria-label="业务流转演示进度条"
             aria-valuemin={0}
             aria-valuemax={Number((totalDurationMs / 1000).toFixed(1))}
             aria-valuenow={Number((playheadMs / 1000).toFixed(1))}
@@ -1149,7 +1368,7 @@ export function RemotionSpecStudio({
             className="flex-1 relative cursor-ew-resize overflow-hidden divide-y"
             style={{ borderColor: "var(--border)" }}
           >
-            {/* Track 1: SCENES */}
+            {/* Track 1: Business Steps */}
             <div className="h-7 relative flex items-center">
               {timelineSegments.map((seg) => {
                 const leftPct = (seg.startMs / totalDurationMs) * 100;
@@ -1165,13 +1384,13 @@ export function RemotionSpecStudio({
                       background: isFb
                         ? active
                           ? "var(--accent-crimson)"
-                          : "color-mix(in srgb, var(--accent-crimson) 24%, transparent)"
+                          : "color-mix(in oklab, var(--accent-crimson) 20%, transparent)"
                         : active
                           ? "var(--accent-cobalt)"
-                          : "color-mix(in srgb, var(--accent-cobalt) 18%, transparent)",
+                          : "color-mix(in oklab, var(--accent-cobalt) 14%, transparent)",
                       color: active ? "#ffffff" : "var(--ink-primary)",
                     }}
-                    className="absolute top-1 bottom-1 rounded px-1.5 flex items-center text-[10.5px] font-medium truncate"
+                    className="absolute top-1 bottom-1 rounded px-2 flex items-center text-[11px] font-medium truncate"
                     title={seg.step.title}
                   >
                     {seg.step.title}
@@ -1180,34 +1399,7 @@ export function RemotionSpecStudio({
               })}
             </div>
 
-            {/* Track 2: DATA DIFF MUTATIONS */}
-            <div className="h-7 relative flex items-center">
-              {timelineSegments.map((seg) => {
-                const edgeId = seg.step.activeEdgeIds[0];
-                const edge = spec.edges.find((e) => e.id === edgeId);
-                const label = edge?.capsuleLabel || (seg.index === 0 ? "initialPayload" : "");
-                if (!label) return null;
-                const leftPct = (seg.startMs / totalDurationMs) * 100;
-                const widthPct = (seg.durationMs / totalDurationMs) * 100;
-                return (
-                  <div
-                    key={`diff-${seg.step.id}`}
-                    style={{
-                      left: `${leftPct}%`,
-                      width: `calc(${widthPct}% - 2px)`,
-                      background: "color-mix(in srgb, var(--accent-emerald) 16%, transparent)",
-                      color: "var(--accent-emerald)",
-                      border: "1px solid color-mix(in srgb, var(--accent-emerald) 35%, transparent)",
-                    }}
-                    className="absolute top-1 bottom-1 rounded px-1.5 flex items-center font-mono text-[10px] truncate"
-                  >
-                    {label}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Track 3: CONSTRAINTS (Clickable to jump directly to Fallback!) */}
+            {/* Track 2: Clickable Constraint Gates */}
             <div className="h-7 relative flex items-center">
               {timelineSegments.map((seg) => {
                 const targetNodeId = seg.step.activeNodeIds[seg.step.activeNodeIds.length - 1];
@@ -1230,31 +1422,28 @@ export function RemotionSpecStudio({
                     style={{
                       left: `${leftPct}%`,
                       width: `calc(${widthPct}% - 2px)`,
-                      background: "color-mix(in srgb, var(--accent-amber) 18%, transparent)",
+                      background: "color-mix(in oklab, var(--accent-amber) 16%, transparent)",
                       color: "var(--accent-amber)",
-                      border: "1px solid color-mix(in srgb, var(--accent-amber) 40%, transparent)",
+                      border: "1px solid color-mix(in oklab, var(--accent-amber) 38%, transparent)",
                     }}
-                    className="absolute top-1 bottom-1 rounded px-1.5 flex items-center font-mono text-[10px] truncate cursor-pointer hover:brightness-110"
-                    title="点击模拟触发该约束拦截，立即切入异常兜底流"
+                    className="absolute top-1 bottom-1 rounded px-2 flex items-center gap-1 text-[10.5px] font-medium truncate cursor-pointer hover:brightness-110"
+                    title={`点击演示「${matched.label}」拦截路径`}
                   >
-                    🛡 {matched.errorCode?.split(" ")[0] || matched.label}
+                    <ShieldAlert className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{matched.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Continuous 60fps Red Playhead Needle */}
+            {/* Continuous Playhead Needle */}
             <div
-              className="absolute top-0 bottom-0 w-[2px] pointer-events-none z-20"
-              style={{
-                left: `${playheadPct}%`,
-                background: "#ef4444",
-                boxShadow: "0 0 8px rgba(239,68,68,0.8)",
-              }}
+              className="absolute top-0 bottom-0 w-0.5 pointer-events-none z-20"
+              style={{ left: `${playheadPct}%`, background: "var(--accent-crimson)" }}
             >
               <div
-                className="w-2.5 h-2.5 -ml-[4px] -mt-[1px] rounded-b-sm"
-                style={{ background: "#ef4444" }}
+                className="w-2.5 h-2.5 rounded-full -ml-[4px] -mt-[3px]"
+                style={{ background: "var(--accent-crimson)" }}
               />
             </div>
           </div>

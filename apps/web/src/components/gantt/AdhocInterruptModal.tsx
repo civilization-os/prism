@@ -79,7 +79,7 @@ export function AdhocInterruptModal({
         <div className="flex items-center gap-2">
           <Zap className="w-4 h-4" style={{ color: "var(--accent-amber)" }} />
           <h1 id="adhoc-modal-title" className="text-sm font-semibold m-0 text-ink">
-            插入突发插单块 (Ad-hoc Interrupt)
+            插入临时任务
           </h1>
         </div>
         <button
@@ -94,11 +94,11 @@ export function AdhocInterruptModal({
 
       <div className="p-5 space-y-3.5 text-xs">
         <p className="m-0 text-ink-secondary leading-relaxed">
-          突发块将直接锁定至目标负责人的时间轨，物理切分/挤压其重叠任务，并触发下游 DAG 依赖自动多米诺顺延与关键帧归档。
+          临时任务将直接插入指定负责人的时间轨，自动切分并顺延与其重叠的已有任务，同时联动更新下游依赖排期。
         </p>
 
         <label className="block">
-          <span className="font-medium text-ink-secondary block mb-1">突发事项标题 *</span>
+          <span className="font-medium text-ink-secondary block mb-1">任务标题 *</span>
           <input
             type="text"
             value={title}
@@ -155,7 +155,7 @@ export function AdhocInterruptModal({
         </div>
 
         <label className="block">
-          <span className="font-medium text-ink-secondary block mb-1">插单原因说明</span>
+          <span className="font-medium text-ink-secondary block mb-1">插入原因说明</span>
           <input
             type="text"
             value={reason}
@@ -185,7 +185,7 @@ export function AdhocInterruptModal({
           style={{ backgroundColor: "var(--accent-amber)" }}
         >
           <Zap className="w-3.5 h-3.5" />
-          {submitting ? "计算多米诺顺延..." : "写入突发块并挤压排期"}
+          {submitting ? "更新排期中..." : "确认插入并更新排期"}
         </button>
       </div>
     </dialog>

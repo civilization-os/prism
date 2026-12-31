@@ -20,6 +20,8 @@ import type {
   Verification,
 } from "@prism/core";
 
+import { InlineDeleteButton } from "../common/InlineDeleteButton";
+
 interface VerificationPanelProps {
   feature: Feature;
   tasks: Task[];
@@ -31,6 +33,7 @@ interface VerificationPanelProps {
     input: Omit<ReportVerificationResultInput, "verificationId">,
   ) => Promise<void>;
   onUpdateTaskStatus: (task: Task, status: Task["status"]) => Promise<void>;
+  onDeleteTask: (taskId: string) => Promise<void>;
   onJumpToFlowNode: (nodeId: string) => void;
 }
 
@@ -52,6 +55,7 @@ export function VerificationPanel({
   onCreateVerification,
   onReportVerification,
   onUpdateTaskStatus,
+  onDeleteTask,
   onJumpToFlowNode,
 }: VerificationPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(verifications[0]?.id ?? null);
@@ -306,19 +310,28 @@ export function VerificationPanel({
                         )}
                       </div>
                     </div>
-                    <select
-                      value={task.status}
-                      onChange={(e) =>
-                        void onUpdateTaskStatus(task, e.target.value as Task["status"])
-                      }
-                      className="px-2 py-1 rounded-md border bg-[var(--bg-canvas)] text-xs text-ink"
-                      style={{ borderColor: "var(--border-strong)" }}
-                    >
-                      <option value="todo">待开始</option>
-                      <option value="in_progress">进行中</option>
-                      <option value="done">已完成</option>
-                      <option value="blocked">已阻塞</option>
-                    </select>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={task.status}
+                        aria-label={`修改任务「${task.title}」状态`}
+                        onChange={(e) =>
+                          void onUpdateTaskStatus(task, e.target.value as Task["status"])
+                        }
+                        className="px-2 py-1 rounded-md border bg-[var(--bg-canvas)] text-xs text-ink"
+                        style={{ borderColor: "var(--border-strong)" }}
+                      >
+                        <option value="todo">待开始</option>
+                        <option value="in_progress">进行中</option>
+                        <option value="done">已完成</option>
+                        <option value="blocked">已阻塞</option>
+                      </select>
+                      <InlineDeleteButton
+                        compact
+                        onConfirm={() => onDeleteTask(task.id)}
+                        ariaLabel={`删除任务「${task.title}」`}
+                        confirmLabel="确认"
+                      />
+                    </div>
                   </div>
                 );
               })

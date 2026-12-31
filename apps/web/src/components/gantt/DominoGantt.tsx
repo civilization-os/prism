@@ -264,7 +264,7 @@ export function DominoGantt({
             }}
           >
             <Film className="w-3.5 h-3.5" />
-            {replayActive ? "退出延时回放" : `演化延时回放 (${events.length} 帧)`}
+            {replayActive ? "退出回放" : `变更回放 (${events.length} 步)`}
           </button>
 
           {!replayActive && (
@@ -274,7 +274,7 @@ export function DominoGantt({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
               style={{ backgroundColor: "var(--accent-amber)" }}
             >
-              <Zap className="w-3.5 h-3.5" />+ 插入突发插单
+              <Zap className="w-3.5 h-3.5" />+ 插入临时任务
             </button>
           )}
 
@@ -287,30 +287,30 @@ export function DominoGantt({
             <span
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md"
               style={{
-                background: "color-mix(in srgb, var(--accent-crimson) 10%, transparent)",
+                background: "color-mix(in oklab, var(--accent-crimson) 10%, transparent)",
                 color: "var(--accent-crimson)",
               }}
             >
               <Flame className="w-3.5 h-3.5" />
-              关键路径 {activeSchedule.criticalPathIds.length} 节点
+              关键路径 {activeSchedule.criticalPathIds.length} 项
             </span>
             <span className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-md surface-subtle">
-              联调缓冲槽 +{activeSchedule.integrationBufferHours}h
+              联调缓冲 +{activeSchedule.integrationBufferHours}h
             </span>
           </div>
         </div>
 
-        {/* What-If Sandbox Commit Banner */}
+        {/* Draft Schedule Commit Banner */}
         {hasDraftChanges && (
           <div
             className="flex items-center gap-2 px-3 py-1 rounded-lg border"
             style={{
-              background: "color-mix(in srgb, var(--accent-cobalt) 10%, var(--bg-surface))",
+              background: "color-mix(in oklab, var(--accent-cobalt) 10%, var(--bg-surface))",
               borderColor: "var(--accent-cobalt)",
             }}
           >
             <span className="text-xs font-medium text-ink tabular-nums">
-              What-If 沙盒：
+              试排预览：
               <strong
                 style={{
                   color:
@@ -399,7 +399,7 @@ export function DominoGantt({
             <Clock className="w-8 h-8 text-ink-muted mb-2" />
             <div className="text-sm font-semibold text-ink">当前尚无排期任务</div>
             <p className="text-xs text-ink-secondary mt-1 max-w-md">
-              前往「6 维演播室」页点击「一键派生任务」，系统会自动继承上下游依赖并计算关键路径。
+              前往「业务流」页点击「生成研发任务」，系统会自动继承上下游依赖并计算关键路径。
             </p>
           </div>
         ) : (

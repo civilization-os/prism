@@ -206,6 +206,11 @@ export class SqlitePrismRepository implements PrismRepository {
   }
 
   deleteProject(id: string): boolean {
+    this.db
+      .update(featuresTable)
+      .set({ projectId: null })
+      .where(eq(featuresTable.projectId, id))
+      .run();
     const res = this.db.delete(projectsTable).where(eq(projectsTable.id, id)).run();
     return res.changes > 0;
   }
@@ -286,6 +291,8 @@ export class SqlitePrismRepository implements PrismRepository {
   }
 
   deleteFeature(id: string): boolean {
+    // Cascade-delete decomposed child sub-requirements so no orphan P-level nodes remain
+    this.db.delete(featuresTable).where(eq(featuresTable.parentId, id)).run();
     const res = this.db.delete(featuresTable).where(eq(featuresTable.id, id)).run();
     return res.changes > 0;
   }

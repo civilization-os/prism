@@ -10,6 +10,7 @@ import {
   Target,
 } from "lucide-react";
 import type { Feature, Priority, Project } from "@prism/core";
+import { InlineDeleteButton } from "../common/InlineDeleteButton";
 
 interface WorkspaceTreeSidebarProps {
   open: boolean;
@@ -20,23 +21,25 @@ interface WorkspaceTreeSidebarProps {
   onCollapse: () => void;
   onSelectProject: (projectId: string | null) => void;
   onCreateProject: (name: string) => Promise<void>;
+  onDeleteProject: (projectId: string) => Promise<void>;
   onSelectFeature: (featureId: string) => void;
   onCreateRequirement: (projectId: string | null) => void;
   onCreateSubRequirement: (parent: Feature) => void;
+  onDeleteFeature: (featureId: string) => Promise<void>;
 }
 
 const PRIORITY_STYLE: Record<Priority, { color: string; bg: string }> = {
   P0: {
     color: "var(--accent-crimson)",
-    bg: "color-mix(in srgb, var(--accent-crimson) 14%, transparent)",
+    bg: "color-mix(in oklab, var(--accent-crimson) 14%, transparent)",
   },
   P1: {
     color: "var(--accent-amber)",
-    bg: "color-mix(in srgb, var(--accent-amber) 14%, transparent)",
+    bg: "color-mix(in oklab, var(--accent-amber) 14%, transparent)",
   },
   P2: {
     color: "var(--accent-cobalt)",
-    bg: "color-mix(in srgb, var(--accent-cobalt) 14%, transparent)",
+    bg: "color-mix(in oklab, var(--accent-cobalt) 14%, transparent)",
   },
   P3: {
     color: "var(--ink-muted)",
@@ -61,15 +64,19 @@ export function WorkspaceTreeSidebar({
   onCollapse,
   onSelectProject,
   onCreateProject,
+  onDeleteProject,
   onSelectFeature,
   onCreateRequirement,
   onCreateSubRequirement,
+  onDeleteFeature,
 }: WorkspaceTreeSidebarProps) {
   const [expandedReqs, setExpandedReqs] = useState<Record<string, boolean>>({});
   const [addingProject, setAddingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
 
   if (!open) return null;
+
+  const activeProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
   const projectFeatures = selectedProjectId
     ? features.filter((f) => f.projectId === selectedProjectId || f.projectId === null)
@@ -88,7 +95,7 @@ export function WorkspaceTreeSidebar({
 
   return (
     <aside
-      aria-label="项目与需求拆解树"
+      aria-label="项目与需求目录"
       className="w-64 xl:w-72 shrink-0 border-r flex flex-col min-h-0 select-none"
       style={{
         background: "var(--bg-surface)",
@@ -98,9 +105,9 @@ export function WorkspaceTreeSidebar({
       {/* Project Header & Switcher */}
       <div className="px-3 py-2.5 border-b space-y-2" style={{ borderColor: "var(--border)" }}>
         <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-secondary">
             <FolderKanban className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-            项目 · 需求拆解树
+            需求目录
           </div>
           <div className="flex items-center gap-0.5">
             <button
@@ -115,8 +122,8 @@ export function WorkspaceTreeSidebar({
             <button
               type="button"
               onClick={onCollapse}
-              title="折叠左侧拆解树"
-              aria-label="折叠左侧拆解树"
+              title="收起左侧目录"
+              aria-label="收起左侧目录"
               className="p-1 rounded hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
             >
               <PanelLeftClose className="w-3.5 h-3.5" />
@@ -124,20 +131,32 @@ export function WorkspaceTreeSidebar({
           </div>
         </div>
 
-        <select
-          aria-label="切换项目"
-          value={selectedProjectId ?? ""}
-          onChange={(e) => onSelectProject(e.target.value || null)}
-          className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink truncate"
-          style={{ borderColor: "var(--border-strong)" }}
-        >
-          <option value="">全部项目 ({projects.length})</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.code} · {p.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-1">
+          <select
+            aria-label="切换项目"
+            value={selectedProjectId ?? ""}
+            onChange={(e) => onSelectProject(e.target.value || null)}
+            className="flex-1 min-w-0 text-xs font-semibold px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink truncate"
+            style={{ borderColor: "var(--border-strong)" }}
+          >
+            <option value="">全部项目 ({projects.length})</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.code} · {p.name}
+              </option>
+            ))}
+          </select>
+
+          {activeProject && (
+            <InlineDeleteButton
+              compact
+              onConfirm={() => onDeleteProject(activeProject.id)}
+              ariaLabel={`删除项目「${activeProject.name}」`}
+              title={`删除项目「${activeProject.name}」`}
+              confirmLabel="删项目"
+            />
+          )}
+        </div>
 
         {addingProject && (
           <div className="flex items-center gap-1.5">
@@ -169,7 +188,7 @@ export function WorkspaceTreeSidebar({
               className="px-2 py-1 rounded-md text-[11px] font-semibold text-white cursor-pointer shrink-0"
               style={{ background: "var(--accent-cobalt)" }}
             >
-              建项目
+              创建
             </button>
           </div>
         )}
@@ -207,7 +226,7 @@ export function WorkspaceTreeSidebar({
                     className="group flex items-center gap-1 px-1.5 py-1.5 rounded-lg transition-colors"
                     style={{
                       background: isReqSelected
-                        ? "color-mix(in srgb, var(--accent-cobalt) 12%, transparent)"
+                        ? "color-mix(in oklab, var(--accent-cobalt) 12%, transparent)"
                         : "transparent",
                     }}
                   >
@@ -247,18 +266,33 @@ export function WorkspaceTreeSidebar({
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCreateSubRequirement(req);
-                      }}
-                      aria-label={`在「${req.title}」下拆解 P 级子需求`}
-                      title={`在「${req.title}」下拆解 P 级子需求`}
-                      className="reveal-action p-1 rounded hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink transition-opacity cursor-pointer shrink-0"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCreateSubRequirement(req);
+                        }}
+                        aria-label={`在「${req.title}」下拆解子需求`}
+                        title={`在「${req.title}」下拆解子需求`}
+                        className="reveal-action p-1 rounded hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink transition-opacity cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+
+                      <InlineDeleteButton
+                        compact
+                        revealOnHover
+                        onConfirm={() => onDeleteFeature(req.id)}
+                        ariaLabel={`删除主需求「${req.title}」`}
+                        title={
+                          children.length > 0
+                            ? `删除主需求及其下 ${children.length} 个子需求`
+                            : `删除主需求「${req.title}」`
+                        }
+                        confirmLabel={children.length > 0 ? `删含${children.length}子项` : "确认"}
+                      />
+                    </div>
                   </div>
 
                   {/* Decomposed P-Level Sub-Requirements */}
@@ -273,44 +307,56 @@ export function WorkspaceTreeSidebar({
                           onClick={() => onCreateSubRequirement(req)}
                           className="w-full text-left px-2 py-1 text-[11px] text-ink-muted hover:text-ink cursor-pointer"
                         >
-                          + 拆解首个 P 级子需求
+                          + 拆解首个子需求
                         </button>
                       ) : (
                         children.map((sub) => {
                           const active = selectedFeatureId === sub.id;
                           const sp = PRIORITY_STYLE[sub.priority];
                           return (
-                            <button
+                            <div
                               key={sub.id}
-                              type="button"
-                              onClick={() => onSelectFeature(sub.id)}
-                              aria-current={active ? "true" : undefined}
-                              className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer"
+                              className="group flex items-center gap-1 px-1.5 py-1 rounded-lg transition-colors"
                               style={{
                                 background: active
-                                  ? "color-mix(in srgb, var(--accent-cobalt) 12%, transparent)"
+                                  ? "color-mix(in oklab, var(--accent-cobalt) 12%, transparent)"
                                   : "transparent",
                               }}
                             >
-                              <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: STATUS_DOT[sub.status] }}
+                              <button
+                                type="button"
+                                onClick={() => onSelectFeature(sub.id)}
+                                aria-current={active ? "true" : undefined}
+                                className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 text-left cursor-pointer"
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: STATUS_DOT[sub.status] }}
+                                />
+                                <span
+                                  className="font-mono text-[10px] font-bold px-1 py-0.5 rounded shrink-0"
+                                  style={{ background: sp.bg, color: sp.color }}
+                                >
+                                  {sub.reqCode || sub.priority}
+                                </span>
+                                <span
+                                  className={`text-xs truncate ${
+                                    active ? "font-semibold text-ink" : "text-ink-secondary"
+                                  }`}
+                                  title={sub.title}
+                                >
+                                  {sub.title}
+                                </span>
+                              </button>
+
+                              <InlineDeleteButton
+                                compact
+                                revealOnHover
+                                onConfirm={() => onDeleteFeature(sub.id)}
+                                ariaLabel={`删除子需求「${sub.title}」`}
+                                confirmLabel="确认"
                               />
-                              <span
-                                className="font-mono text-[10px] font-bold px-1 py-0.5 rounded shrink-0"
-                                style={{ background: sp.bg, color: sp.color }}
-                              >
-                                {sub.reqCode || sub.priority}
-                              </span>
-                              <span
-                                className={`text-xs truncate ${
-                                  active ? "font-semibold text-ink" : "text-ink-secondary"
-                                }`}
-                                title={sub.title}
-                              >
-                                {sub.title}
-                              </span>
-                            </button>
+                            </div>
                           );
                         })
                       )}
@@ -320,48 +366,61 @@ export function WorkspaceTreeSidebar({
               );
             })}
 
-            {/* Unparented standalone features (backward compatible with v0.1.x data) */}
+            {/* Unparented standalone features */}
             {orphanSubReqs.length > 0 && (
               <div className="pt-2 space-y-0.5">
                 {topRequirements.length > 0 && (
-                  <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted flex items-center gap-1">
-                    <GitBranch className="w-3 h-3" /> 独立功能点
+                  <div className="px-2 pb-1 text-[10.5px] font-semibold text-ink-muted flex items-center gap-1">
+                    <GitBranch className="w-3 h-3" /> 其他需求
                   </div>
                 )}
                 {orphanSubReqs.map((sub) => {
                   const active = selectedFeatureId === sub.id;
                   const sp = PRIORITY_STYLE[sub.priority];
                   return (
-                    <button
+                    <div
                       key={sub.id}
-                      type="button"
-                      onClick={() => onSelectFeature(sub.id)}
-                      className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer"
+                      className="group flex items-center gap-1 px-1.5 py-1 rounded-lg transition-colors"
                       style={{
                         background: active
-                          ? "color-mix(in srgb, var(--accent-cobalt) 12%, transparent)"
+                          ? "color-mix(in oklab, var(--accent-cobalt) 12%, transparent)"
                           : "transparent",
                       }}
                     >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: STATUS_DOT[sub.status] }}
+                      <button
+                        type="button"
+                        onClick={() => onSelectFeature(sub.id)}
+                        aria-current={active ? "true" : undefined}
+                        className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 text-left cursor-pointer"
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: STATUS_DOT[sub.status] }}
+                        />
+                        <span
+                          className="font-mono text-[10px] font-bold px-1 py-0.5 rounded shrink-0"
+                          style={{ background: sp.bg, color: sp.color }}
+                        >
+                          {sub.reqCode || sub.priority}
+                        </span>
+                        <span
+                          className={`text-xs truncate ${
+                            active ? "font-semibold text-ink" : "text-ink-secondary"
+                          }`}
+                          title={sub.title}
+                        >
+                          {sub.title}
+                        </span>
+                      </button>
+
+                      <InlineDeleteButton
+                        compact
+                        revealOnHover
+                        onConfirm={() => onDeleteFeature(sub.id)}
+                        ariaLabel={`删除需求「${sub.title}」`}
+                        confirmLabel="确认"
                       />
-                      <span
-                        className="font-mono text-[10px] font-bold px-1 py-0.5 rounded shrink-0"
-                        style={{ background: sp.bg, color: sp.color }}
-                      >
-                        {sub.reqCode || sub.priority}
-                      </span>
-                      <span
-                        className={`text-xs truncate ${
-                          active ? "font-semibold text-ink" : "text-ink-secondary"
-                        }`}
-                        title={sub.title}
-                      >
-                        {sub.title}
-                      </span>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -378,7 +437,7 @@ export function WorkspaceTreeSidebar({
           className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
           style={{ borderColor: "var(--border-strong)" }}
         >
-          <Plus className="w-3.5 h-3.5" /> 新建主需求 (REQ)
+          <Plus className="w-3.5 h-3.5" /> 新建主需求
         </button>
       </div>
     </aside>
