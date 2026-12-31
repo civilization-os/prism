@@ -4,11 +4,12 @@ SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
 !include "x64.nsh"
 
 !define APP_NAME "Prism"
 !ifndef APP_VERSION
-  !define APP_VERSION "0.1.0"
+  !define APP_VERSION "0.2.0"
 !endif
 !define APP_PUBLISHER "Prism Team"
 !define APP_URL "https://github.com/civilization-os/prism"
@@ -92,6 +93,12 @@ LangString STR_UNINSTALL_SHORTCUT ${LANG_SIMPCHINESE} "卸载 Prism"
 LangString STR_UNINSTALL_SHORTCUT ${LANG_ENGLISH} "Uninstall Prism"
 LangString STR_ARCH_ERR ${LANG_SIMPCHINESE} "Prism 需要 64 位 Windows（x64）操作系统。"
 LangString STR_ARCH_ERR ${LANG_ENGLISH} "Prism requires 64-bit Windows (x64)."
+LangString STR_RUNNING_PROMPT ${LANG_SIMPCHINESE} "检测到 Prism 正在运行（可能最小化在系统托盘中）。$\r$\n点击「确定」将自动停止 Prism 并继续，点击「取消」退出。"
+LangString STR_RUNNING_PROMPT ${LANG_ENGLISH} "Prism is currently running (it may be minimized in the system tray).$\r$\nClick OK to stop Prism automatically and continue, or Cancel to exit."
+LangString STR_STOPPING_APP ${LANG_SIMPCHINESE} "正在停止运行中的 Prism 进程..."
+LangString STR_STOPPING_APP ${LANG_ENGLISH} "Stopping running Prism processes..."
+LangString STR_STOP_FAILED ${LANG_SIMPCHINESE} "无法自动关闭 Prism，请手动从系统托盘退出后点击「重试」。"
+LangString STR_STOP_FAILED ${LANG_ENGLISH} "Could not close Prism automatically. Please quit it from the system tray and click Retry."
 
 LangString DESC_CORE ${LANG_SIMPCHINESE} "安装 Prism 桌面客户端、内嵌本地 SQLite 存储及 Streamable HTTP MCP 服务端。"
 LangString DESC_CORE ${LANG_ENGLISH} "Installs Prism desktop client, embedded SQLite storage, and Streamable HTTP MCP server."
@@ -102,16 +109,90 @@ LangString DESC_STARTMENU ${LANG_ENGLISH} "Adds Prism and Uninstall shortcuts to
 LangString DESC_AUTOSTART ${LANG_SIMPCHINESE} "随 Windows 登录自动启动 Prism，方便外部 AI Agent 随时接入本地 MCP。"
 LangString DESC_AUTOSTART ${LANG_ENGLISH} "Starts Prism automatically at login so external AI agents can reach MCP anytime."
 
+; Reusable helper to detect and stop running Prism.exe (including tray-minimized instances)
+!macro DEFINE_STOP_RUNNING_APP UN
+Function ${UN}StopRunningPrism
+  Push $0
+  Push $1
+  Push $2
+
+  ${UN}CheckRunningLoop:
+  nsExec::ExecToStack '"$SYSDIR\cmd.exe" /C tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH 2>NUL | find /I "${APP_EXE}" >NUL'
+  Pop $0
+  Pop $1
+  ${If} $0 != 0
+    Goto ${UN}StopDone
+  ${EndIf}
+
+  ; Prompt user when running interactively (silent /S installs stop automatically)
+  ${Unless} ${Silent}
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "$(STR_RUNNING_PROMPT)" IDOK ${UN}DoStopApp
+    Abort
+  ${EndUnless}
+
+  ${UN}DoStopApp:
+  DetailPrint "$(STR_STOPPING_APP)"
+
+  ; 1) Request graceful close first so SQLite WAL flushes cleanly
+  nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /IM "${APP_EXE}" /T'
+  Pop $0
+  Pop $1
+  Sleep 800
+
+  ; 2) If still alive (e.g. minimized to system tray), force terminate process tree
+  nsExec::ExecToStack '"$SYSDIR\cmd.exe" /C tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH 2>NUL | find /I "${APP_EXE}" >NUL'
+  Pop $0
+  Pop $1
+  ${If} $0 == 0
+    nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXE}"'
+    Pop $0
+    Pop $1
+    Sleep 1200
+  ${EndIf}
+
+  ; 3) Verify process exit and file-handle release (up to 5 x 600ms)
+  StrCpy $2 0
+  ${DoWhile} $2 < 5
+    nsExec::ExecToStack '"$SYSDIR\cmd.exe" /C tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH 2>NUL | find /I "${APP_EXE}" >NUL'
+    Pop $0
+    Pop $1
+    ${If} $0 != 0
+      Goto ${UN}StopDone
+    ${EndIf}
+    Sleep 600
+    IntOp $2 $2 + 1
+  ${Loop}
+
+  ${Unless} ${Silent}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(STR_STOP_FAILED)" IDRETRY ${UN}CheckRunningLoop
+  ${EndUnless}
+  Abort
+
+  ${UN}StopDone:
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+!macroend
+
+!insertmacro DEFINE_STOP_RUNNING_APP ""
+!insertmacro DEFINE_STOP_RUNNING_APP "un."
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "$(STR_ARCH_ERR)"
     Abort
   ${EndIf}
   !insertmacro MUI_LANGDLL_DISPLAY
+  Call StopRunningPrism
 FunctionEnd
 
 Section "$(STR_SEC_CORE)" SecCore
   SectionIn RO
+
+  ; Safety check right before overwriting binaries (covers silent /S upgrades or relaunches)
+  Call StopRunningPrism
+
   SetOutPath "$INSTDIR"
 
   ; Install complete unpacked Electron x64 app payload
@@ -159,9 +240,12 @@ SectionEnd
 
 Function un.onInit
   !insertmacro MUI_UNGETLANGUAGE
+  Call un.StopRunningPrism
 FunctionEnd
 
 Section "Uninstall"
+  Call un.StopRunningPrism
+
   ; Remove shortcuts and autostart entry
   Delete "$DESKTOP\${APP_NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APP_NAME}"
