@@ -1,0 +1,230 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+/* Modern Web Guidance: page-wide color-scheme with light-dark() tokens and fallback */
+:root {
+  color-scheme: light dark;
+
+  --bg-canvas-light: #f6f6f3;
+  --bg-canvas-dark: #0e0f11;
+  --bg-surface-light: #ffffff;
+  --bg-surface-dark: #16171a;
+  --bg-subtle-light: #efefea;
+  --bg-subtle-dark: #1f2126;
+  --border-light: #e2e1da;
+  --border-dark: #2a2d34;
+  --border-strong-light: #cccac0;
+  --border-strong-dark: #3a3e48;
+
+  --ink-primary-light: #161614;
+  --ink-primary-dark: #f2f2ee;
+  --ink-secondary-light: #5c5b55;
+  --ink-secondary-dark: #9c9da6;
+  --ink-muted-light: #87867e;
+  --ink-muted-dark: #6d707a;
+
+  --accent-cobalt-light: #1d4ed8;
+  --accent-cobalt-dark: #60a5fa;
+  --accent-emerald-light: #059669;
+  --accent-emerald-dark: #34d399;
+  --accent-amber-light: #c27803;
+  --accent-amber-dark: #fbbf24;
+  --accent-crimson-light: #dc2626;
+  --accent-crimson-dark: #f87171;
+  --accent-teal-light: #0f766e;
+  --accent-teal-dark: #2dd4bf;
+
+  /* Fallback defaults (light) */
+  --bg-canvas: var(--bg-canvas-light);
+  --bg-surface: var(--bg-surface-light);
+  --bg-subtle: var(--bg-subtle-light);
+  --border: var(--border-light);
+  --border-strong: var(--border-strong-light);
+  --ink-primary: var(--ink-primary-light);
+  --ink-secondary: var(--ink-secondary-light);
+  --ink-muted: var(--ink-muted-light);
+  --accent-cobalt: var(--accent-cobalt-light);
+  --accent-emerald: var(--accent-emerald-light);
+  --accent-amber: var(--accent-amber-light);
+  --accent-crimson: var(--accent-crimson-light);
+  --accent-teal: var(--accent-teal-light);
+
+  @media (prefers-color-scheme: dark) {
+    --bg-canvas: var(--bg-canvas-dark);
+    --bg-surface: var(--bg-surface-dark);
+    --bg-subtle: var(--bg-subtle-dark);
+    --border: var(--border-dark);
+    --border-strong: var(--border-strong-dark);
+    --ink-primary: var(--ink-primary-dark);
+    --ink-secondary: var(--ink-secondary-dark);
+    --ink-muted: var(--ink-muted-dark);
+    --accent-cobalt: var(--accent-cobalt-dark);
+    --accent-emerald: var(--accent-emerald-dark);
+    --accent-amber: var(--accent-amber-dark);
+    --accent-crimson: var(--accent-crimson-dark);
+    --accent-teal: var(--accent-teal-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+    --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+    --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+    --ink-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
+    --ink-secondary: light-dark(var(--ink-secondary-light), var(--ink-secondary-dark));
+    --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+    --accent-cobalt: light-dark(var(--accent-cobalt-light), var(--accent-cobalt-dark));
+    --accent-emerald: light-dark(var(--accent-emerald-light), var(--accent-emerald-dark));
+    --accent-amber: light-dark(var(--accent-amber-light), var(--accent-amber-dark));
+    --accent-crimson: light-dark(var(--accent-crimson-light), var(--accent-crimson-dark));
+    --accent-teal: light-dark(var(--accent-teal-light), var(--accent-teal-dark));
+  }
+
+  accent-color: var(--accent-cobalt);
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native <dialog> modal best practices (Modern Web Guidance) */
+dialog.prism-modal {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.28);
+  max-width: min(92vw, 720px);
+  width: 100%;
+  max-height: 86vh;
+  margin: auto;
+  overflow: hidden;
+}
+
+dialog.prism-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.prism-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.prism-modal::backdrop {
+  background: rgb(10 12 16 / 0.48);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Persistent non-modal tutorial walkthrough popover */
+dialog.prism-tour-popover {
+  position: fixed;
+  inset: auto auto 72px 16px;
+  margin: 0;
+  padding: 0;
+  width: min(360px, calc(100vw - 32px));
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.32);
+  z-index: 60;
+}
+
+dialog.prism-tour-popover:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+@supports not selector(:popover-open) {
+  dialog.prism-tour-popover:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+/* React Flow visual refinement */
+.react-flow__controls {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.08);
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border-bottom: 1px solid var(--border);
+}
+
+.react-flow__controls-button:hover {
+  background: var(--bg-subtle);
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+/* Surface utility classes backed by CSS custom properties */
+.surface-canvas {
+  background-color: var(--bg-canvas);
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+}
+
+.border-hairline {
+  border-color: var(--border);
+}
+
+.text-ink {
+  color: var(--ink-primary);
+}
+
+.text-ink-secondary {
+  color: var(--ink-secondary);
+}
+
+.text-ink-muted {
+  color: var(--ink-muted);
+}

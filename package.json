@@ -1,0 +1,26 @@
+{
+  "name": "prism",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prism — Dynamic, MCP-native requirement modeling, domino scheduling, and verification hub",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @prism/server --filter @prism/web dev",
+    "dev:server": "pnpm --filter @prism/server dev",
+    "dev:web": "pnpm --filter @prism/web dev",
+    "dev:mcp": "pnpm --filter @prism/mcp dev",
+    "build": "pnpm -r --filter '!@prism/desktop' --workspace-concurrency=1 build",
+    "build:win": "pnpm build && pnpm --filter @prism/desktop pack:win",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r typecheck",
+    "clean": "pnpm -r --if-present clean"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}

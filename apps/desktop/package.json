@@ -1,0 +1,30 @@
+{
+  "name": "@prism/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prism Windows Desktop Application & Standard NSIS Installer",
+  "author": "Prism Team",
+  "license": "MIT",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "assets": "python3 scripts/generate-assets.py",
+    "stage": "node scripts/stage-win-app.mjs",
+    "build": "pnpm run assets && pnpm run stage",
+    "pack:win": "pnpm run build && node scripts/build-win-installer.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "clean": "rm -rf dist stage stage-native release"
+  },
+  "dependencies": {
+    "@prism/core": "workspace:*",
+    "@prism/db": "workspace:*",
+    "@prism/mcp": "workspace:*",
+    "@prism/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "electron": "35.7.5",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.2",
+    "typescript": "^5.8.3"
+  }
+}

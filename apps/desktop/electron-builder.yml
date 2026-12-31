@@ -1,0 +1,37 @@
+appId: com.civilizationos.prism
+productName: Prism
+copyright: Copyright © 2026 Prism Team
+directories:
+  app: stage
+  output: release
+  buildResources: build
+
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+files:
+  - "main.cjs"
+  - "preload.cjs"
+  - "package.json"
+  - "web-dist/**"
+  - "assets/**"
+  - "!node_modules/**"
+
+extraResources:
+  - from: "stage-native/node_modules"
+    to: "node_modules"
+    filter:
+      - "**/*"
+
+extraMetadata:
+  name: prism-desktop
+  version: 0.1.0
+  main: main.cjs
+
+win:
+  target:
+    - target: dir
+      arch:
+        - x64
+  icon: build/icon.ico
+  signAndEditExecutable: true
