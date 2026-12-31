@@ -1,63 +1,161 @@
+<div align="center">
+
 # Prism
 
-面向开发团队自用的**动态化、MCP 原生**需求建模、多米诺排期演化与验证证据回流中枢。
+**面向开发团队的动态化、MCP 原生需求建模、多米诺排期演化与验证回流中枢**
 
-## 核心能力（Phase 1 ～ Phase 3 全部落地）
+[![Release](https://img.shields.io/github/v/release/civilization-os/prism?style=flat-square&color=1d4ed8)](https://github.com/civilization-os/prism/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/civilization-os/prism/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/civilization-os/prism/actions/workflows/ci.yml)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square)](https://www.typescriptlang.org/)
+[![MCP](https://img.shields.io/badge/MCP-Native%2028%20Tools-059669?style=flat-square)](https://modelcontextprotocol.io/)
+[![Platform](https://img.shields.io/badge/Windows-x64%20NSIS%20Installer-0078d4?style=flat-square)](https://github.com/civilization-os/prism/releases/latest)
+[![License](https://img.shields.io/github/license/civilization-os/prism?style=flat-square)](./LICENSE)
 
-1. **6 维结构化 Spec + 类 Remotion 实时流图动画引擎**
-   - 支持**自然语言一键生成 6 维 Spec**（配置 `PRISM_LLM_API_KEY` 自动调用 OpenAI 兼容大模型，未配置时零延迟走本地结构化合成引擎）、结构化表单录入或直接粘贴 MCP/AI JSON。
-   - ELK 自动排版、播放/暂停（`Space`）、单步推进（`←`/`→`）、镜头自动 `fitView` 聚焦、活的数据胶囊悬停/点击展开 JSON Payload Diff，以及点击「约束安检门」实时切换异常兜底流。
-2. **图生任务与契约先行解耦**
-   - 一键从流图节点派生 DAG 执行任务，开启「契约先行」自动生成前置接口契约/Mock 节点，使前后端任务自动分叉并行。
-3. **多米诺演化甘特图 + 15 秒延时摄影回放**
-   - 纯函数 CPM 关键路径算法 + 人员日负载热力条 + 联调缓冲槽。
-   - 支持 60fps What-If 沙盒拖拽试排与提交关键帧；支持**突发插单块（Ad-hoc Interrupt）**物理切分并挤压下游依赖。
-   - 基于 `timeline_events` Event Sourcing 实现 15 秒演化延时摄影回放，上方功能流图同步点亮节点状态。
-4. **测试验证闭环与外部 Agent 证据槽**
-   - 外部 Agent 通过 MCP 回传状态与执行证据（截图、响应 JSON、终端日志、耗时），验证失败支持自动派生修复任务或突发插单块写入甘特图。
-5. **轻量版本门禁 + 全局实体字典 + IM Webhook 通知**
-   - 版本门禁实时汇总任务完成度、验证通过率与阻塞项，封板冻结不可变快照并支持审计查看。
-   - 全局实体字典在编辑 Spec 与验证点时自动联想补全。
-   - 支持飞书 / 钉钉 / 企业微信 / Slack / 通用 JSON Webhook，自动监听「验证全绿 / 验证失败 / 阻塞解除 / 临时插单延期 / 版本封板」事件并保留投递日志。
-6. **UI 与 MCP 100% 能力对齐 + 零污染交互式教程沙盒**
-   - 所有读写均走 `@prism/core` 统一 Command 层，同时暴露 REST API（`/api/*` + WebSocket `/ws`）与 MCP Server（`stdio` + Streamable HTTP `/mcp`）。
-   - 正式 SQLite 数据库保持零预置脏数据；随时可在「设置」中开启纯内存「交互式教程沙盒」。
+[核心特性](#-核心特性) · [架构设计](#-架构设计) · [桌面安装](#-安装与快速开始) · [MCP 接入](#-mcp-接入指南) · [本地开发](#-本地开发与打包) · [发版流程](#-cicd-与发版流程)
 
-## 快速开发启动
+</div>
+
+---
+
+## 产品定位与边界
+
+Prism 专注研发团队内部从**需求拆解 → 排期演化 → 自动化验证闭环**的核心链路，用**实时交互式 6 维演播室**替代静态 PRD，用**事件溯源多米诺甘特图**替代覆盖式静态排期，并通过 **UI 与 MCP 100% 能力对齐**实现人机无缝协作。
+
+| 维度 | Prism 专注解决 | 明确不做（Non-Goals） |
+| :--- | :--- | :--- |
+| **需求建模** | `项目 → 主需求 (REQ) → P 级子需求 (P0–P3)` 分层拆解、6 维结构化 Spec 与实时交互演播 | 上游商业需求池、跨部门多级审批流 |
+| **排期演化** | DAG 依赖排期、CPM 关键路径、突发插单物理挤压、What-If 沙盒与延时摄影回放 | 覆盖式静态甘特图、工时考勤/绩效核算 |
+| **验证闭环** | 验证点定义、外部 Agent 证据回流槽、失败自动回流修复任务与版本封板门禁 | 内置测试执行引擎或环境运维（执行交给外部 MCP Agent） |
+| **协作方式** | 本地优先（SQLite 单文件零配置）、Web/桌面 UI 与标准 MCP Tool 1:1 能力对等 | 下游客户验收门户、绑定特定大模型或 Agent 框架 |
+
+---
+
+## 核心特性
+
+### 1. 研发级多层级需求拆解树
+* 完整建模 **`项目 (PRJ) → 主需求 (REQ) → 拆解子需求 (P0/P1/P2/P3) → 执行任务 (Task) → 验证点 (Verification)`**。
+* 左侧可折叠需求拆解树支持项目切换、主需求展开/收起与悬停快捷拆解；点击主需求进入**拆解工作台**，支持一行自然语言快速拆解新的 P 级子需求。
+
+### 2. 6 维结构化 Spec & Remotion 演播室
+以统一 JSON Schema（`FeatureSpec`）从 6 个维度消除研发歧义：**① 上游触发**、**② 数据载体与状态机**、**③ 正常/异常流动路径**、**④ 约束安检门与 SLA**、**⑤ 下游落点**、**⑥ 不变量与本期不做（Out-of-Scope）**。
+* **Remotion 6 维演播室（默认）**：60fps 实时时间码、实体状态机跃迁条、编排执行轨道、右侧逐帧增量高亮的 **Live JSON Diff 终端**（`+ ADD` / `~ MOD` / `- DEL`），以及底部 `SCENES` / `DATA DIFF` / `CONSTRAINTS` 三轨可拖拽时间轴。点击任意约束安检门即可实时偏转演示 409/429 异常兜底分支。
+* **全景拓扑图（一键切换）**：基于 `@xyflow/react` + `elkjs` 自动有向图排版，保留节点聚焦与数据胶囊交互。
+* **零画图录入**：支持自然语言一键生成（配置 `PRISM_LLM_API_KEY` 调用 OpenAI 兼容模型，未配置时零延迟走本地结构化合成引擎）、结构化表单与原始 JSON 双向编辑。
+
+### 3. 图生任务与契约先行解耦
+* 一键从 6 维 Spec 节点派生 DAG 执行任务，自动继承流图上下游前置依赖。
+* 开启**契约先行**自动生成前置接口契约 / Mock 轻节点，完成后前后端任务自动分叉并行；任意任务支持一键跳回流图上下文定位。
+
+### 4. 多米诺演化甘特图 & 15 秒延时摄影回放
+* 纯函数 CPM 关键路径算法 + 人员日负载热力条 + 联调缓冲槽。
+* **What-If 沙盒试排**：60fps 拖拽任务条实时联动下游顺延并提示发版影响，确认后再原子提交关键帧。
+* **临时插单为一等公民（Ad-hoc Interrupt）**：支持向任意负责人时间轨插入突发故障/紧急需求，物理切分挤压原定任务并联动下游。
+* **演化延时摄影回放**：基于 `timeline_events` 事件溯源（Event Sourcing），15 秒完整回放从 Day 0 基线到交付期间的所有变更、插单与救场，顶部功能流图同步点亮节点状态。
+
+### 5. 测试验证闭环、版本门禁与 IM 通知
+* **Agent 证据槽**：外部 Agent（如 `browser-use`、`computer-use`、`ssh-mcp`）执行完毕后通过 MCP 回传状态与执行证据（截图、响应 JSON、终端日志、耗时），失败时可自动派生修复任务或插单块写回甘特图。
+* **轻量版本门禁（Release Gate）**：实时汇总版本下任务进度与验证通过率，未就绪版本强制封板提供二次告警确认，封板后冻结不可变审计快照。
+* **全局实体字典 & IM Webhook**：统一维护服务/仓库/环境/数据表名并自动联想补全；支持飞书、钉钉、企业微信、Slack 与通用 JSON Webhook 事件推送。
+
+### 6. 零污染交互式教程沙盒
+* 正式 SQLite 数据库默认**零预置脏数据**，开箱即干净工作区。
+* 随时可在空工作区或「系统设置」中进入纯内存**交互式教程沙盒**，零写入体验完整多层级项目、演播室、多米诺回放与验证闭环。
+
+---
+
+## 架构设计
+
+UI 与 MCP 共享 `@prism/core` 统一 Command 层，确保人工操作与外部 Agent 调用行为完全一致，并通过 WebSocket 实时同步到所有已连接界面。
+
+```mermaid
+flowchart LR
+  UI["Web / Electron Desktop UI\n(React 19 + Remotion 演播室 + 多米诺甘特)"]
+  Agent["External AI Agents\n(Cursor / Claude / browser-use / ssh-mcp)"]
+
+  subgraph Server["apps/server (Hono + WebSocket)"]
+    REST["REST API (/api/*)"]
+    WS["WebSocket Hub (/ws)"]
+    HTTPMCP["Streamable HTTP MCP (/mcp)"]
+  end
+
+  StdioMCP["packages/mcp (stdio)"]
+  Core["packages/core\n(Zod 6D Schema · CPM Scheduler · Event Projector · Commands)"]
+  DB[("packages/db\nDrizzle ORM + SQLite")]
+  Webhook["IM Webhook Dispatcher\n(Feishu / DingTalk / WeCom / Slack)"]
+
+  UI <-->|HTTP & Live WS| REST
+  UI <--> WS
+  Agent -->|Streamable HTTP| HTTPMCP
+  Agent -->|stdio| StdioMCP
+
+  REST --> Core
+  HTTPMCP --> Core
+  StdioMCP --> Core
+
+  Core --> DB
+  Core -.->|Realtime Broadcast| WS
+  Core -.->|Key Events| Webhook
+```
+
+### Monorepo 目录结构
+
+| 包路径 | 包名 | 职责说明 |
+| :--- | :--- | :--- |
+| `packages/core` | `@prism/core` | 无框架依赖的领域核心：6 维 Zod Schema、DAG/CPM 排期纯函数、Event Sourcing 重放器、自然语言合成器与统一 Command 层 |
+| `packages/db` | `@prism/db` | Drizzle ORM Schema、SQLite（`better-sqlite3`）客户端、幂等增量迁移与 Repository 实现 |
+| `packages/mcp` | `@prism/mcp` | 官方 `@modelcontextprotocol/sdk` MCP Server，将 Command 层 1:1 暴露为 28 个标准 Tools（支持 `stdio` 与 Streamable HTTP） |
+| `apps/server` | `@prism/server` | Hono HTTP API、WebSocket 广播中心、Streamable HTTP `/mcp` 挂载、OpenAI 兼容 LLM 适配与 Webhook 分发器 |
+| `apps/web` | `@prism/web` | React 19 + Vite + Tailwind CSS v4 + Zustand + Framer Motion + React Flow/ELK 前端应用 |
+| `apps/desktop` | `@prism/desktop` | 无边框现代 Electron 35 桌面壳（托盘常驻、开机自启）与标准 Windows x64 NSIS Modern UI 2 安装程序脚本 |
+
+---
+
+## 安装与快速开始
+
+### 方式一：Windows 桌面端安装（推荐）
+
+前往 [GitHub Releases](https://github.com/civilization-os/prism/releases/latest) 下载最新的 `Prism-Setup-<version>-x64.exe` 及 `SHA256SUMS.txt`：
+
+* **免环境依赖**：内置 Electron 35、Prism 服务端与原生 Windows x64 SQLite，目标机器无需安装 Node.js。
+* **标准 NSIS 安装向导**：支持简体中文/英文、自定义安装目录、桌面/开始菜单快捷方式、开机自启（保持本地 `http://127.0.0.1:3456/mcp` 常驻）与标准卸载。
+* **安全覆盖升级**：安装与卸载前自动检测并停止运行中的 `Prism.exe`（含托盘驻留进程），保留 `%APPDATA%\Prism\prism.db` 本地数据并自动执行幂等表结构迁移。
+
+### 方式二：源码启动（Web + Server）
+
+**环境要求**：Node.js `>= 20.0.0`、`pnpm`（推荐使用 Corepack 启用 `pnpm@12`）。
 
 ```bash
+# 1. 安装依赖
 pnpm install
+
+# 2. 全量构建并运行单元测试
 pnpm build
 pnpm test
 
-# 并行启动后端服务 (:3456, 含 /api, /ws, /mcp) 与前端开发服务器 (:5173)
+# 3. 并行启动后端 (:3456，含 /api、/ws、/mcp) 与前端开发服务器 (:5173)
 pnpm dev
 ```
 
-## 构建标准 Windows 安装程序（NSIS `.exe` 向导）
+---
 
-```bash
-pnpm build:win
-```
+## MCP 接入指南
 
-输出产物：`apps/desktop/release/Prism-Setup-0.1.0-x64.exe`
-- 标准 Windows **NSIS Modern UI 2 (Unicode)** 向导安装程序（支持简体中文 / 英文语言选择、欢迎页品牌横幅、许可协议、自定义安装目录、组件勾选桌面/开始菜单/开机自启、LZMA 整体高压缩、控制面板「应用和功能」注册及标准卸载程序）。
-- 内嵌完整 Electron 35 + Prism 服务端 + 原生 Windows x64 SQLite（数据存储于 `%APPDATA%\Prism\prism.db`）+ 系统托盘常驻与本地 `http://127.0.0.1:3456/mcp` 端点，目标 Windows 机器无需预装 Node.js。
+### 1. Streamable HTTP（推荐，支持与桌面端/浏览器实时联动）
 
-## MCP 接入方式
+启动 Prism 桌面客户端或 `pnpm dev` 后，在支持 MCP 的客户端（Cursor、Claude Code、Codex 等）中配置：
 
-### 1. Streamable HTTP（推荐，支持浏览器/桌面端实时 WebSocket 同步）
 ```json
 {
   "mcpServers": {
     "prism": {
-      "url": "http://localhost:3456/mcp"
+      "url": "http://127.0.0.1:3456/mcp"
     }
   }
 }
 ```
 
-### 2. 本地 stdio 直连
+### 2. 本地 `stdio` 直连
+
 ```json
 {
   "mcpServers": {
@@ -65,9 +163,78 @@ pnpm build:win
       "command": "pnpm",
       "args": ["--filter", "@prism/mcp", "start"],
       "env": {
-        "PRISM_DB_PATH": "./data/prism.db"
+        "PRISM_DB_PATH": "/absolute/path/to/prism.db"
       }
     }
   }
 }
 ```
+
+### 3. 已注册 MCP Tools（共 28 个，与 UI 1:1 对齐）
+
+| 领域 | MCP Tools |
+| :--- | :--- |
+| **项目与需求拆解** | `list_projects`, `upsert_project`, `delete_project`, `list_features`, `get_feature_detail`, `upsert_feature_spec`, `delete_feature`, `generate_feature_spec` |
+| **任务与多米诺排期** | `derive_tasks_from_graph`, `upsert_task`, `delete_task`, `get_schedule`, `commit_schedule`, `insert_adhoc_task`, `get_timeline_events` |
+| **验证点与证据回流** | `list_verifications`, `upsert_verification`, `report_verification_result` |
+| **版本门禁与实体字典** | `list_entities`, `upsert_entity`, `delete_entity`, `list_releases`, `upsert_release`, `freeze_release`, `list_release_gates` |
+| **IM Webhook 通知** | `list_webhooks`, `upsert_webhook`, `delete_webhook` |
+
+---
+
+## 环境变量配置
+
+| 变量名 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `PORT` | `3456` | Prism HTTP API / WebSocket / MCP 服务端口 |
+| `HOST` | `0.0.0.0`（桌面端 `127.0.0.1`） | 服务监听地址 |
+| `PRISM_DB_PATH` | `./data/prism.db`（桌面端 `%APPDATA%\Prism\prism.db`） | SQLite 数据库文件路径 |
+| `PRISM_WEB_DIST` | 未设置 | 可选，指定后端托管的静态前端构建目录 |
+| `PRISM_LLM_API_KEY` | 未设置 | 可选，配置后自然语言生成 6 维 Spec 将调用 OpenAI 兼容模型；未配置时自动使用本地结构化合成引擎 |
+| `PRISM_LLM_BASE_URL` | `https://api.openai.com/v1` | 可选，OpenAI 兼容 API Base URL |
+| `PRISM_LLM_MODEL` | `gpt-4o-mini` | 可选，LLM 模型名称 |
+| `PRISM_VERSION` | `package.json` 版本号 | 打包 Windows 安装包时注入的版本号 |
+
+---
+
+## 本地开发与打包
+
+### 常用命令
+
+| 命令 | 说明 |
+| :--- | :--- |
+| `pnpm dev` | 并行启动 `@prism/server`（3456）与 `@prism/web`（5173） |
+| `pnpm build` | 按依赖顺序构建核心包、服务端与前端产物 |
+| `pnpm typecheck` | 全仓库 TypeScript 严格类型检查（含 `@prism/desktop`） |
+| `pnpm test` | 运行全部 5 个包的 Vitest 单元测试套件 |
+| `pnpm build:win` | 构建完整 Windows x64 安装程序（需系统已安装 `makensis` / NSIS 3.x 与 `python3`） |
+
+### 打包标准 Windows 安装程序
+
+```bash
+# Ubuntu / Debian 首次安装 NSIS 编译器
+sudo apt-get update && sudo apt-get install -y nsis
+
+# 生成 apps/desktop/release/Prism-Setup-<version>-x64.exe 与 SHA256SUMS.txt
+PRISM_VERSION=0.2.0 pnpm build:win
+```
+
+打包脚本会自动下载校验与 Electron ABI 匹配的官方 Windows x64 `better_sqlite3.node` PE32+ 原生模块，并执行二进制审计确保产物内零 Linux ELF 混入。
+
+---
+
+## CI/CD 与发版流程
+
+* **持续集成（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）**：每次推送 `main` 或提交 PR 时自动执行 `pnpm build`、`pnpm typecheck`、`pnpm test` 与桌面端预检打包。
+* **标签自动发版（[`.github/workflows/release.yml`](./.github/workflows/release.yml)）**：推送语义化版本标签（`v*`）后自动编译 `Prism-Setup-<ver>-x64.exe`、`SHA256SUMS.txt` 并发布到 GitHub Releases：
+
+```bash
+git tag -a v0.2.0 -m "Prism v0.2.0"
+git push origin v0.2.0
+```
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源。
