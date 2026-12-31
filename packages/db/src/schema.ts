@@ -16,8 +16,22 @@ export const releasesTable = sqliteTable("releases", {
   createdAt: integer("created_at").notNull(),
 });
 
+export const projectsTable = sqliteTable("projects", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  status: text("status").notNull().default("active"),
+  createdAt: integer("created_at").notNull(),
+});
+
 export const featuresTable = sqliteTable("features", {
   id: text("id").primaryKey(),
+  projectId: text("project_id").references(() => projectsTable.id, { onDelete: "set null" }),
+  parentId: text("parent_id"),
+  level: text("level").notNull().default("sub_requirement"),
+  priority: text("priority").notNull().default("P1"),
+  reqCode: text("req_code").notNull().default(""),
   releaseId: text("release_id").references(() => releasesTable.id, { onDelete: "set null" }),
   title: text("title").notNull(),
   status: text("status").notNull(),

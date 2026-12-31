@@ -5,7 +5,10 @@ import {
   EntityTypeSchema,
   FeatureStatusSchema,
   NotificationEventTypeSchema,
+  PrioritySchema,
+  ProjectStatusSchema,
   ReleaseStatusSchema,
+  RequirementLevelSchema,
   TaskKindSchema,
   TaskStatusSchema,
   VerificationEvidenceSchema,
@@ -18,8 +21,25 @@ export const ActorMetaSchema = z.object({
   actorName: z.string().default("developer"),
 });
 
+export const UpsertProjectInputSchema = z.object({
+  id: z.string().min(1).optional(),
+  code: z.string().min(1).optional(),
+  name: z.string().min(1),
+  description: z.string().default(""),
+  status: ProjectStatusSchema.default("active"),
+});
+
+export const DeleteProjectInputSchema = z.object({
+  projectId: z.string().min(1),
+});
+
 export const UpsertFeatureSpecInputSchema = z.object({
   id: z.string().min(1).optional(),
+  projectId: z.string().nullable().optional(),
+  parentId: z.string().nullable().optional(),
+  level: RequirementLevelSchema.optional(),
+  priority: PrioritySchema.optional(),
+  reqCode: z.string().optional(),
   releaseId: z.string().nullable().optional(),
   title: z.string().min(1),
   status: FeatureStatusSchema.optional(),
@@ -183,11 +203,18 @@ export const GenerateSpecFromNLInputSchema = z.object({
   prompt: z.string().min(4).describe("自然语言功能描述，如业务流程、限流锁规则、下游落点等"),
   titleHint: z.string().optional(),
   autoSave: z.boolean().default(false).describe("生成后是否直接保存为新的 Feature"),
+  projectId: z.string().nullable().optional(),
+  parentId: z.string().nullable().optional(),
+  level: RequirementLevelSchema.optional(),
+  priority: PrioritySchema.optional(),
+  reqCode: z.string().optional(),
   releaseId: z.string().nullable().optional(),
   actor: ActorMetaSchema.optional(),
 });
 
 export type ActorMeta = z.input<typeof ActorMetaSchema>;
+export type UpsertProjectInput = z.input<typeof UpsertProjectInputSchema>;
+export type DeleteProjectInput = z.input<typeof DeleteProjectInputSchema>;
 export type UpsertFeatureSpecInput = z.input<typeof UpsertFeatureSpecInputSchema>;
 export type DeleteFeatureInput = z.input<typeof DeleteFeatureInputSchema>;
 export type DeriveTasksFromGraphInput = z.input<typeof DeriveTasksFromGraphInputSchema>;

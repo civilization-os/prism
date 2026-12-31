@@ -93,6 +93,15 @@
   color-scheme: dark;
 }
 
+/* Windows Forced Colors (High Contrast) support */
+@media (forced-colors: active) {
+  :root {
+    --border: CanvasText;
+    --border-strong: CanvasText;
+    --accent-cobalt: Highlight;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -110,6 +119,85 @@ body,
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
+::selection {
+  background: color-mix(in oklab, var(--accent-cobalt) 24%, transparent);
+  color: var(--ink-primary);
+}
+
+textarea {
+  resize: vertical;
+}
+
+/* Google Modern Web Guidance: accessible keyboard focus ring (>=3:1 contrast) & tactile press feedback */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-cobalt);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
+
+:where(button:not(:disabled, .window-ctrl-btn)) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  transition-duration: 140ms;
+  transition-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(:disabled, .window-ctrl-btn)):active {
+    scale: 0.98;
+  }
+}
+
+/* Screen-reader-only utility (becomes visible on focus for skip links) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--accent-cobalt);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+/* Reveal inline card/tree actions on hover, keyboard focus-within, and touch devices without hover */
+.reveal-action {
+  opacity: 0;
+}
+
+.group:hover .reveal-action,
+.group:focus-within .reveal-action,
+.reveal-action:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .reveal-action {
+    opacity: 1;
+  }
+}
+
 code,
 pre,
 .font-mono {
@@ -120,7 +208,7 @@ pre,
   font-variant-numeric: tabular-nums;
 }
 
-/* Native <dialog> modal best practices (Modern Web Guidance) */
+/* Native <dialog> modal with modern top-layer entry/exit animations */
 dialog.prism-modal {
   padding: 0;
   border: 1px solid var(--border-strong);
@@ -133,11 +221,35 @@ dialog.prism-modal {
   max-height: 86vh;
   margin: auto;
   overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.prism-modal {
+    transform: translateY(6px) scale(0.98);
+  }
 }
 
 dialog.prism-modal[open] {
   display: flex;
   flex-direction: column;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(6px) scale(0.98);
+    }
+  }
 }
 
 dialog.prism-modal:modal {
@@ -145,29 +257,74 @@ dialog.prism-modal:modal {
 }
 
 dialog.prism-modal::backdrop {
-  background: rgb(10 12 16 / 0.48);
-  backdrop-filter: blur(4px);
+  background: rgb(10 12 16 / 0);
+  backdrop-filter: blur(0px);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
 }
 
-/* Persistent non-modal tutorial walkthrough popover */
+dialog.prism-modal[open]::backdrop {
+  background: rgb(10 12 16 / 0.48);
+  backdrop-filter: blur(4px);
+
+  @starting-style {
+    background: rgb(10 12 16 / 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+/* Persistent non-modal tutorial walkthrough popover — docked cleanly inside bottom of Left Sidebar so it NEVER overlaps any workspace canvas */
 dialog.prism-tour-popover {
   position: fixed;
-  inset: auto auto 72px 16px;
+  inset: auto auto 56px 10px;
   margin: 0;
   padding: 0;
-  width: min(360px, calc(100vw - 32px));
+  width: 240px;
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.32);
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.34);
   z-index: 60;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.prism-tour-popover[data-docked="floating"] {
+  inset: auto auto 16px 12px;
+  width: min(300px, calc(100vw - 24px));
 }
 
 dialog.prism-tour-popover:is(:popover-open, .\:popover-open) {
   display: block;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0);
+
+    @starting-style {
+      transform: translateY(8px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.prism-modal,
+  dialog.prism-modal::backdrop,
+  dialog.prism-tour-popover {
+    transition-duration: 80ms;
+  }
 }
 
 @supports not selector(:popover-open) {

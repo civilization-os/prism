@@ -2,6 +2,7 @@ import type {
   Entity,
   Feature,
   NotificationEventType,
+  Project,
   Release,
   ReleaseGateSummary,
   ScheduleResult,
@@ -16,6 +17,7 @@ import {
   CommitScheduleInputSchema,
   DeleteEntityInputSchema,
   DeleteFeatureInputSchema,
+  DeleteProjectInputSchema,
   DeleteTaskInputSchema,
   DeleteWebhookInputSchema,
   DeriveTasksFromGraphInputSchema,
@@ -25,6 +27,7 @@ import {
   ReportVerificationResultInputSchema,
   UpsertEntityInputSchema,
   UpsertFeatureSpecInputSchema,
+  UpsertProjectInputSchema,
   UpsertReleaseInputSchema,
   UpsertTaskInputSchema,
   UpsertVerificationInputSchema,
@@ -33,6 +36,7 @@ import {
   type CommitScheduleInput,
   type DeleteEntityInput,
   type DeleteFeatureInput,
+  type DeleteProjectInput,
   type DeleteTaskInput,
   type DeleteWebhookInput,
   type DeriveTasksFromGraphInput,
@@ -42,6 +46,7 @@ import {
   type ReportVerificationResultInput,
   type UpsertEntityInput,
   type UpsertFeatureSpecInput,
+  type UpsertProjectInput,
   type UpsertReleaseInput,
   type UpsertTaskInput,
   type UpsertVerificationInput,
@@ -54,6 +59,12 @@ import {
 import { computeSchedule } from "../scheduler/computeSchedule.js";
 
 export interface PrismRepository {
+  // Projects
+  listProjects(): Project[];
+  getProject(id: string): Project | null;
+  upsertProject(project: Project): Project;
+  deleteProject(id: string): boolean;
+
   // Entities
   listEntities(): Entity[];
   upsertEntity(entity: Entity): Entity;
@@ -179,6 +190,7 @@ export function createPrismCommands(options: CommandServiceOptions) {
 
   return {
     // --- Queries (also shared cleanly by REST & MCP) ---
+    listProjects: () => repo.listProjects(),
     listFeatures: () => repo.listFeatures(),
     getFeatureDetail: (featureId: string) => {
       const feature = repo.getFeature(featureId);
@@ -199,12 +211,59 @@ export function createPrismCommands(options: CommandServiceOptions) {
     listReleases: () => repo.listReleases(),
 
     // --- Unified Commands (1:1 UI & MCP) ---
+    upsertProject(rawInput: UpsertProjectInput) {
+      const input = UpsertProjectInputSchema.parse(rawInput);
+      const existing = input.id ? repo.getProject(input.id) : null;
+      const count = repo.listProjects().length;
+      const project: Project = {
+        id: input.id ?? makeId("prj"),
+        code: input.code ?? existing?.code ?? `PRJ-${String(count + 1).padStart(2, "0")}`,
+        name: input.name,
+        description: input.description ?? existing?.description ?? "",
+        status: input.status ?? existing?.status ?? "active",
+        createdAt: existing?.createdAt ?? now(),
+      };
+      const saved = repo.upsertProject(project);
+      onBroadcast?.({
+        type: "COMMAND_EXECUTED",
+        command: "upsertProject",
+        timestamp: now(),
+      });
+      return { project: saved };
+    },
+
+    deleteProject(rawInput: DeleteProjectInput) {
+      const input = DeleteProjectInputSchema.parse(rawInput);
+      const deleted = repo.deleteProject(input.projectId);
+      onBroadcast?.({
+        type: "COMMAND_EXECUTED",
+        command: "deleteProject",
+        timestamp: now(),
+      });
+      return { deleted, projectId: input.projectId };
+    },
+
     upsertFeatureSpec(rawInput: UpsertFeatureSpecInput) {
       const input = UpsertFeatureSpecInputSchema.parse(rawInput);
       const existing = input.id ? repo.getFeature(input.id) : null;
+      const allFeatures = repo.listFeatures();
+      const level = input.level ?? existing?.level ?? (input.parentId ? "sub_requirement" : "sub_requirement");
+      const priority = input.priority ?? existing?.priority ?? "P1";
+      const autoCode =
+        level === "requirement"
+          ? `REQ-${String(allFeatures.filter((f) => f.level === "requirement").length + 1).padStart(2, "0")}`
+          : `${priority}-${allFeatures.filter((f) => f.level === "sub_requirement").length + 1}`;
+
       const feature: Feature = {
         id: input.id ?? makeId("feat"),
-        releaseId: input.releaseId ?? existing?.releaseId ?? null,
+        projectId:
+          input.projectId !== undefined ? input.projectId : (existing?.projectId ?? null),
+        parentId:
+          input.parentId !== undefined ? input.parentId : (existing?.parentId ?? null),
+        level,
+        priority,
+        reqCode: input.reqCode ?? existing?.reqCode ?? autoCode,
+        releaseId: input.releaseId !== undefined ? input.releaseId : (existing?.releaseId ?? null),
         title: input.title,
         status: input.status ?? existing?.status ?? "modeling",
         spec: input.spec,
@@ -996,8 +1055,19 @@ export function createPrismCommands(options: CommandServiceOptions) {
 
       if (input.autoSave) {
         const existing = repo.listFeatures();
+        const level = input.level ?? "sub_requirement";
+        const priority = input.priority ?? "P1";
         const savedFeature: Feature = {
           id: makeId("feat"),
+          projectId: input.projectId ?? null,
+          parentId: input.parentId ?? null,
+          level,
+          priority,
+          reqCode:
+            input.reqCode ??
+            (level === "requirement"
+              ? `REQ-${String(existing.filter((f) => f.level === "requirement").length + 1).padStart(2, "0")}`
+              : `${priority}-${existing.filter((f) => f.level === "sub_requirement").length + 1}`),
           releaseId: input.releaseId ?? null,
           title: generated.title,
           status: "modeling",

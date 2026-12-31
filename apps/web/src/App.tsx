@@ -3,29 +3,35 @@ import {
   Activity,
   BookMarked,
   CheckCircle2,
+  Film,
   GanttChart,
   GraduationCap,
   Layers,
+  PanelLeftOpen,
   Plus,
   Settings,
   Sparkles,
   Wifi,
   WifiOff,
-  Workflow,
 } from "lucide-react";
-import { projectState } from "@prism/core";
+import { projectState, type Feature } from "@prism/core";
 import { usePrismStore, type AppTab } from "./stores/usePrismStore";
-import { FlowCanvas } from "./components/flow/FlowCanvas";
-import { SpecEditorModal } from "./components/flow/SpecEditorModal";
+import { RemotionSpecStudio } from "./components/flow/RemotionSpecStudio";
+import {
+  SpecEditorModal,
+  type SpecEditorInitialContext,
+} from "./components/flow/SpecEditorModal";
 import { DominoGantt } from "./components/gantt/DominoGantt";
 import { VerificationPanel } from "./components/verify/VerificationPanel";
 import { EntitiesReleasesView } from "./components/meta/EntitiesReleasesView";
 import { TutorialWalkthrough } from "./components/tutorial/TutorialWalkthrough";
 import { SettingsModal } from "./components/settings/SettingsModal";
 import { WindowControls } from "./components/desktop/WindowControls";
+import { WorkspaceTreeSidebar } from "./components/tree/WorkspaceTreeSidebar";
+import { RequirementBreakdownView } from "./components/tree/RequirementBreakdownView";
 
-const NAV_TABS: { id: AppTab; label: string; icon: typeof Workflow }[] = [
-  { id: "flow", label: "6 维流图动画", icon: Workflow },
+const NAV_TABS: { id: AppTab; label: string; icon: typeof Film }[] = [
+  { id: "flow", label: "6 维演播室", icon: Film },
   { id: "gantt", label: "多米诺排期 & 回放", icon: GanttChart },
   { id: "verify", label: "任务 & 验证闭环", icon: CheckCircle2 },
   { id: "meta", label: "实体字典 & 版本", icon: BookMarked },
@@ -37,6 +43,8 @@ export function App() {
     setActiveTab,
     theme,
     setTheme,
+    sidebarOpen,
+    setSidebarOpen,
     tutorialMode,
     tutorialStepIndex,
     enterTutorialMode,
@@ -46,6 +54,9 @@ export function App() {
     setWsConnected,
     toast,
     showToast,
+    projects,
+    selectedProjectId,
+    selectProject,
     features,
     selectedFeatureId,
     tasks,
@@ -60,6 +71,7 @@ export function App() {
     setFocusedNodeId,
     loadAll,
     selectFeature,
+    upsertProject,
     generateFeatureSpec,
     upsertFeatureSpec,
     deriveTasksFromGraph,
@@ -79,14 +91,21 @@ export function App() {
 
   const [specModalOpen, setSpecModalOpen] = useState(false);
   const [editingExisting, setEditingExisting] = useState(false);
+  const [editorContext, setEditorContext] = useState<SpecEditorInitialContext | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [forceStudioForRequirement, setForceStudioForRequirement] = useState(false);
 
   // Initial load from clean SQLite backend
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
-  // Real-time WebSocket subscription (external MCP Agent updates instantly refresh the browser!)
+  // Reset requirement overview override when switching selected node
+  useEffect(() => {
+    setForceStudioForRequirement(false);
+  }, [selectedFeatureId]);
+
+  // Real-time WebSocket subscription (external MCP Agent updates instantly refresh the client!)
   useEffect(() => {
     let ws: WebSocket | null = null;
     let reconnectTimer: number | null = null;
@@ -139,6 +158,35 @@ export function App() {
     [features, selectedFeatureId],
   );
 
+  const currentProject = useMemo(
+    () =>
+      projects.find((p) => p.id === (currentFeature?.projectId ?? selectedProjectId)) ?? null,
+    [projects, currentFeature?.projectId, selectedProjectId],
+  );
+
+  const parentRequirement = useMemo(
+    () =>
+      currentFeature?.parentId
+        ? features.find((f) => f.id === currentFeature.parentId) ?? null
+        : null,
+    [features, currentFeature?.parentId],
+  );
+
+  const childSubRequirements = useMemo(
+    () =>
+      currentFeature
+        ? features
+            .filter((f) => f.parentId === currentFeature.id)
+            .sort((a, b) => a.priority.localeCompare(b.priority))
+        : [],
+    [features, currentFeature],
+  );
+
+  const allParentRequirements = useMemo(
+    () => features.filter((f) => f.level === "requirement"),
+    [features],
+  );
+
   const liveNodeProgress = useMemo(() => {
     if (!currentFeature) return undefined;
     return projectState(events, { initialSpec: currentFeature.spec }).nodeProgress;
@@ -150,19 +198,57 @@ export function App() {
     setTimeout(() => setFocusedNodeId(null), 1200);
   };
 
+  const openNewModal = (ctx?: SpecEditorInitialContext) => {
+    setEditingExisting(false);
+    setEditorContext(ctx ?? { projectId: selectedProjectId, level: "sub_requirement", priority: "P0" });
+    setSpecModalOpen(true);
+  };
+
   const isDesktop = typeof window !== "undefined" && Boolean(window.prismDesktop?.isDesktop);
+  const showSidebar = features.length > 0 || projects.length > 0;
+  const isShowingBreakdownBoard =
+    activeTab === "flow" &&
+    currentFeature?.level === "requirement" &&
+    !forceStudioForRequirement;
+
+  // WCAG 2.4.2: Update SPA document title on view / requirement changes
+  useEffect(() => {
+    const activeTabLabel = NAV_TABS.find((t) => t.id === activeTab)?.label ?? "6 维演播室";
+    if (currentFeature) {
+      const code = currentFeature.reqCode ? `${currentFeature.reqCode} ` : "";
+      document.title = `${code}${currentFeature.title} · ${activeTabLabel} | Prism`;
+    } else {
+      document.title = `${activeTabLabel} | Prism`;
+    }
+  }, [activeTab, currentFeature]);
 
   return (
     <div className="h-full flex flex-col overflow-hidden surface-canvas">
+      <a href="#prism-main-workspace" className="skip-link visually-hidden">
+        跳转到主工作区
+      </a>
+
       {/* Top Studio Header (doubles as Modern Frameless Desktop Titlebar in Electron) */}
       <header
         className={`h-12 shrink-0 border-b flex items-center justify-between gap-3 z-30 ${
-          isDesktop ? "desktop-drag-region pl-3.5 pr-0" : "px-4"
+          isDesktop ? "desktop-drag-region pl-3 pr-0" : "px-3.5"
         }`}
         style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
       >
-        {/* Left: Brand + Feature Switcher */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        {/* Left: Sidebar Toggle + Brand + Hierarchy Breadcrumb */}
+        <div className="flex items-center gap-2 min-w-0">
+          {showSidebar && !sidebarOpen && (
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="展开左侧需求拆解树"
+              title="展开项目与需求拆解树"
+              className="desktop-no-drag p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer shrink-0"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          )}
+
           <div className="flex items-center gap-2 shrink-0">
             <div
               className="w-6.5 h-6.5 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm"
@@ -175,35 +261,65 @@ export function App() {
 
           <span className="text-ink-muted">/</span>
 
-          {features.length > 0 ? (
-            <select
-              aria-label="切换功能点"
-              value={selectedFeatureId ?? ""}
-              onChange={(e) => void selectFeature(e.target.value)}
-              className="desktop-no-drag max-w-[170px] xl:max-w-[240px] text-xs font-semibold px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink truncate"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              {features.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.title}
-                </option>
-              ))}
-            </select>
+          {currentFeature ? (
+            <div className="flex items-center gap-1.5 min-w-0 text-xs">
+              {parentRequirement && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void selectFeature(parentRequirement.id);
+                      setActiveTab("flow");
+                    }}
+                    className="desktop-no-drag hidden md:inline text-ink-muted hover:text-ink truncate max-w-[120px] cursor-pointer"
+                    title={parentRequirement.title}
+                  >
+                    {parentRequirement.reqCode || parentRequirement.title}
+                  </button>
+                  <span className="hidden md:inline text-ink-muted">/</span>
+                </>
+              )}
+              <span
+                className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+                style={{
+                  background:
+                    currentFeature.priority === "P0"
+                      ? "color-mix(in srgb, var(--accent-crimson) 14%, transparent)"
+                      : "color-mix(in srgb, var(--accent-cobalt) 14%, transparent)",
+                  color:
+                    currentFeature.priority === "P0"
+                      ? "var(--accent-crimson)"
+                      : "var(--accent-cobalt)",
+                }}
+              >
+                {currentFeature.reqCode || currentFeature.priority}
+              </span>
+              <span className="font-semibold text-ink truncate max-w-[180px] xl:max-w-[260px]">
+                {currentFeature.title}
+              </span>
+            </div>
           ) : (
             <span className="text-xs text-ink-muted whitespace-nowrap">空工作区</span>
           )}
 
           <button
             type="button"
-            onClick={() => {
-              setEditingExisting(false);
-              setSpecModalOpen(true);
-            }}
+            onClick={() =>
+              openNewModal({
+                projectId: selectedProjectId,
+                parentId:
+                  currentFeature?.level === "requirement"
+                    ? currentFeature.id
+                    : currentFeature?.parentId ?? null,
+                level: "sub_requirement",
+                priority: "P0",
+              })
+            }
             className="desktop-no-drag inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer shrink-0 whitespace-nowrap"
             style={{ borderColor: "var(--border-strong)" }}
           >
             <Plus className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">新建 Feature</span>
+            <span className="hidden xl:inline">拆解需求</span>
           </button>
         </div>
 
@@ -217,6 +333,7 @@ export function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
+                aria-current={active ? "page" : undefined}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   background: active ? "var(--bg-subtle)" : "transparent",
@@ -292,146 +409,219 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Content Surface */}
-      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {activeTab === "meta" ? (
-          <EntitiesReleasesView
-            entities={entities}
-            releases={releases}
-            releaseGates={releaseGates}
+      {/* Main Split Workspace: Left Breakdown Tree + Right Active Studio */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {showSidebar && (
+          <WorkspaceTreeSidebar
+            open={sidebarOpen}
+            projects={projects}
+            selectedProjectId={selectedProjectId}
             features={features}
-            webhooks={webhooks}
-            webhookDeliveries={webhookDeliveries}
-            onUpsertEntity={upsertEntity}
-            onDeleteEntity={deleteEntity}
-            onUpsertRelease={upsertRelease}
-            onFreezeRelease={freezeRelease}
-            onUpsertWebhook={upsertWebhook}
-            onDeleteWebhook={deleteWebhook}
-            onTestWebhook={testWebhook}
-          />
-        ) : !currentFeature ? (
-          /* Clean Empty Workspace Entry (Zero dirty seed data!) */
-          <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto">
-            <div className="max-w-xl w-full surface-card rounded-2xl p-8 space-y-6 shadow-sm">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-ink-muted">
-                  <Activity className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                  CLEAN WORKSPACE · SQLITE READY
-                </div>
-                <h1 className="text-2xl font-bold tracking-tight m-0 text-ink">
-                  用活的 6 维流图与多米诺甘特驱动开发
-                </h1>
-                <p className="text-sm text-ink-secondary m-0 leading-relaxed">
-                  当前正式数据库完全干净，无任何预置脏数据。你可以直接用自然语言一键生成第一个 6 维 Feature Spec（或通过 MCP 由 Agent 写入），也可以进入「交互式教程沙盒」零污染体验全套动态能力。
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => enterTutorialMode(0)}
-                  className="flex flex-col items-start gap-1.5 p-4 rounded-xl text-left text-white transition-transform hover:-translate-y-0.5 cursor-pointer"
-                  style={{ background: "var(--accent-cobalt)" }}
-                >
-                  <div className="flex items-center gap-1.5 text-sm font-semibold">
-                    <GraduationCap className="w-4 h-4" />
-                    开启交互式教程沙盒
-                  </div>
-                  <span className="text-xs opacity-90 leading-relaxed">
-                    纯内存静态演练：流图播放、安检门切异常流、突发插单挤压、15 秒演化回放，绝不污染数据库。
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingExisting(false);
-                    setSpecModalOpen(true);
-                  }}
-                  className="flex flex-col items-start gap-1.5 p-4 rounded-xl text-left border transition-transform hover:-translate-y-0.5 cursor-pointer"
-                  style={{
-                    background: "var(--bg-canvas)",
-                    borderColor: "var(--border-strong)",
-                  }}
-                >
-                  <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
-                    <Sparkles className="w-4 h-4" style={{ color: "var(--accent-emerald)" }} />
-                    创建我的第一个 Feature
-                  </div>
-                  <span className="text-xs text-ink-secondary leading-relaxed">
-                    支持自然语言一键生成 6 维 Spec、表单录入或粘贴 JSON，写入本地 SQLite 并自动排版。
-                  </span>
-                </button>
-              </div>
-
-              <div className="pt-2 border-t text-xs text-ink-muted flex items-center justify-between" style={{ borderColor: "var(--border)" }}>
-                <span>随时可在右上角「设置」中重新开启教程或复制 MCP 接入配置</span>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="font-medium hover:underline cursor-pointer"
-                  style={{ color: "var(--accent-cobalt)" }}
-                >
-                  查看 MCP 配置 →
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : activeTab === "flow" ? (
-          <FlowCanvas
-            feature={currentFeature}
-            focusedNodeId={focusedNodeId}
-            nodeProgress={liveNodeProgress}
-            onEditSpec={() => {
-              setEditingExisting(true);
-              setSpecModalOpen(true);
+            selectedFeatureId={selectedFeatureId}
+            onCollapse={() => setSidebarOpen(false)}
+            onSelectProject={selectProject}
+            onCreateProject={async (name) => {
+              await upsertProject({ name });
             }}
-            onDeriveTasks={async (contractFirst) => {
-              await deriveTasksFromGraph(currentFeature.id, { contractFirst });
-              setActiveTab("gantt");
+            onSelectFeature={(id) => {
+              void selectFeature(id);
+              if (activeTab === "meta") setActiveTab("flow");
             }}
-          />
-        ) : activeTab === "gantt" ? (
-          <DominoGantt
-            feature={currentFeature}
-            tasks={tasks}
-            events={events}
-            onCommitSchedule={(payload) => commitSchedule(currentFeature.id, payload)}
-            onInsertAdhoc={(payload) => insertAdhocTask(currentFeature.id, payload)}
-            onJumpToFlowNode={handleJumpToFlowNode}
-          />
-        ) : (
-          <VerificationPanel
-            feature={currentFeature}
-            tasks={tasks}
-            verifications={verifications}
-            entities={entities}
-            onCreateVerification={(input) => upsertVerification(currentFeature.id, input)}
-            onReportVerification={reportVerificationResult}
-            onUpdateTaskStatus={(task, status) =>
-              upsertTask(currentFeature.id, {
-                id: task.id,
-                sourceNodeId: task.sourceNodeId,
-                title: task.title,
-                kind: task.kind,
-                assignee: task.assignee,
-                estimateHours: task.estimateHours,
-                startAt: task.startAt,
-                endAt: task.endAt,
-                status,
-                deps: task.deps,
+            onCreateRequirement={(projId) =>
+              openNewModal({ projectId: projId, parentId: null, level: "requirement", priority: "P0" })
+            }
+            onCreateSubRequirement={(parent: Feature) =>
+              openNewModal({
+                projectId: parent.projectId,
+                parentId: parent.id,
+                level: "sub_requirement",
+                priority: parent.priority,
               })
             }
-            onJumpToFlowNode={handleJumpToFlowNode}
           />
         )}
-      </main>
+
+        <main
+          id="prism-main-workspace"
+          tabIndex={-1}
+          className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden"
+        >
+          {activeTab === "meta" ? (
+            <EntitiesReleasesView
+              entities={entities}
+              releases={releases}
+              releaseGates={releaseGates}
+              features={features}
+              webhooks={webhooks}
+              webhookDeliveries={webhookDeliveries}
+              onUpsertEntity={upsertEntity}
+              onDeleteEntity={deleteEntity}
+              onUpsertRelease={upsertRelease}
+              onFreezeRelease={freezeRelease}
+              onUpsertWebhook={upsertWebhook}
+              onDeleteWebhook={deleteWebhook}
+              onTestWebhook={testWebhook}
+            />
+          ) : !currentFeature ? (
+            /* Clean Empty Workspace Entry (Zero dirty seed data!) */
+            <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto">
+              <div className="max-w-xl w-full surface-card rounded-2xl p-8 space-y-6 shadow-sm">
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-ink-muted">
+                    <Activity className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+                    CLEAN WORKSPACE · SQLITE READY
+                  </div>
+                  <h1 className="text-2xl font-bold tracking-tight m-0 text-ink">
+                    用 Remotion 级 6 维演播与需求拆解树驱动研发
+                  </h1>
+                  <p className="text-sm text-ink-secondary m-0 leading-relaxed">
+                    当前正式数据库完全干净，无任何预置脏数据。按「项目 → 主需求 → P 级拆解子需求」建模，或先进入「交互式教程沙盒」零污染体验完整演播室与多米诺甘特回放。
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => enterTutorialMode(0)}
+                    className="flex flex-col items-start gap-1.5 p-4 rounded-xl text-left text-white transition-transform hover:-translate-y-0.5 cursor-pointer"
+                    style={{ background: "var(--accent-cobalt)" }}
+                  >
+                    <div className="flex items-center gap-1.5 text-sm font-semibold">
+                      <GraduationCap className="w-4 h-4" />
+                      开启交互式教程沙盒
+                    </div>
+                    <span className="text-xs opacity-90 leading-relaxed">
+                      纯内存静态演练：项目拆解树、Remotion 多轨 6 维演播、安检门切异常流与 15 秒甘特回放，绝不污染数据库。
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openNewModal({ projectId: selectedProjectId, level: "requirement", priority: "P0" })
+                    }
+                    className="flex flex-col items-start gap-1.5 p-4 rounded-xl text-left border transition-transform hover:-translate-y-0.5 cursor-pointer"
+                    style={{
+                      background: "var(--bg-canvas)",
+                      borderColor: "var(--border-strong)",
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                      <Sparkles className="w-4 h-4" style={{ color: "var(--accent-emerald)" }} />
+                      创建我的第一个需求
+                    </div>
+                    <span className="text-xs text-ink-secondary leading-relaxed">
+                      支持自然语言一键生成 6 维 Spec、拆解 P0/P1 子需求，写入本地 SQLite 并立即渲染演播室。
+                    </span>
+                  </button>
+                </div>
+
+                <div
+                  className="pt-2 border-t text-xs text-ink-muted flex items-center justify-between"
+                  style={{ borderColor: "var(--border)" }}
+                >
+                  <span>随时可在右上角「设置」中重新开启教程或复制 MCP 接入配置</span>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    className="font-medium hover:underline cursor-pointer"
+                    style={{ color: "var(--accent-cobalt)" }}
+                  >
+                    查看 MCP 配置 →
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : isShowingBreakdownBoard ? (
+            <RequirementBreakdownView
+              project={currentProject}
+              requirement={currentFeature}
+              subRequirements={childSubRequirements}
+              onSelectSubRequirement={(id) => {
+                void selectFeature(id);
+                setActiveTab("flow");
+              }}
+              onQuickGenerateSub={async ({ parentId, projectId, priority, prompt }) => {
+                const generated = await generateFeatureSpec(prompt);
+                await upsertFeatureSpec({
+                  projectId,
+                  parentId,
+                  level: "sub_requirement",
+                  priority,
+                  title: generated.title,
+                  spec: generated.spec,
+                  releaseId: currentFeature.releaseId,
+                });
+              }}
+              onOpenManualSubModal={() =>
+                openNewModal({
+                  projectId: currentFeature.projectId,
+                  parentId: currentFeature.id,
+                  level: "sub_requirement",
+                  priority: currentFeature.priority,
+                })
+              }
+              onOpenRequirementStudio={() => setForceStudioForRequirement(true)}
+            />
+          ) : activeTab === "flow" ? (
+            <RemotionSpecStudio
+              feature={currentFeature}
+              focusedNodeId={focusedNodeId}
+              nodeProgress={liveNodeProgress}
+              onEditSpec={() => {
+                setEditingExisting(true);
+                setEditorContext(null);
+                setSpecModalOpen(true);
+              }}
+              onDeriveTasks={async (contractFirst) => {
+                await deriveTasksFromGraph(currentFeature.id, { contractFirst });
+                setActiveTab("gantt");
+              }}
+            />
+          ) : activeTab === "gantt" ? (
+            <DominoGantt
+              feature={currentFeature}
+              tasks={tasks}
+              events={events}
+              onCommitSchedule={(payload) => commitSchedule(currentFeature.id, payload)}
+              onInsertAdhoc={(payload) => insertAdhocTask(currentFeature.id, payload)}
+              onJumpToFlowNode={handleJumpToFlowNode}
+            />
+          ) : (
+            <VerificationPanel
+              feature={currentFeature}
+              tasks={tasks}
+              verifications={verifications}
+              entities={entities}
+              onCreateVerification={(input) => upsertVerification(currentFeature.id, input)}
+              onReportVerification={reportVerificationResult}
+              onUpdateTaskStatus={(task, status) =>
+                upsertTask(currentFeature.id, {
+                  id: task.id,
+                  sourceNodeId: task.sourceNodeId,
+                  title: task.title,
+                  kind: task.kind,
+                  assignee: task.assignee,
+                  estimateHours: task.estimateHours,
+                  startAt: task.startAt,
+                  endAt: task.endAt,
+                  status,
+                  deps: task.deps,
+                })
+              }
+              onJumpToFlowNode={handleJumpToFlowNode}
+            />
+          )}
+        </main>
+      </div>
 
       {/* Modals & Non-modal Tutorial Popover */}
       <SpecEditorModal
         open={specModalOpen}
         existingFeature={editingExisting ? currentFeature : null}
+        initialContext={editorContext}
+        projects={projects}
+        parentRequirements={allParentRequirements}
         entities={entities}
         releases={releases}
         onClose={() => setSpecModalOpen(false)}
@@ -454,6 +644,7 @@ export function App() {
       <TutorialWalkthrough
         active={tutorialMode}
         stepIndex={tutorialStepIndex}
+        dockedInSidebar={showSidebar && sidebarOpen}
         onStepChange={setTutorialStep}
         onExit={exitTutorialMode}
       />
@@ -462,7 +653,7 @@ export function App() {
       {toast && (
         <div
           role="status"
-          className="fixed top-16 right-4 z-50 px-3.5 py-2 rounded-xl shadow-lg text-xs font-medium border max-w-sm"
+          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl shadow-lg text-xs font-medium border max-w-md pointer-events-none"
           style={{
             background: "var(--bg-surface)",
             borderColor:

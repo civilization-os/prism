@@ -3,12 +3,16 @@ import { FeatureSpecSchema, projectState } from "@prism/core";
 import { createTutorialSandboxData, TUTORIAL_STEPS } from "../tutorial/tutorialFixture";
 
 describe("Zero-DB-pollution Tutorial Sandbox Fixture", () => {
-  it("validates 6D FeatureSpec schema and replays all 8 evolution keyframes cleanly", () => {
+  it("builds Project -> Requirement -> P-SubRequirement tree and replays all 8 evolution keyframes cleanly", () => {
     const data = createTutorialSandboxData();
     expect(TUTORIAL_STEPS.length).toBeGreaterThanOrEqual(5);
-    expect(data.features).toHaveLength(1);
+    expect(data.projects).toHaveLength(1);
+    expect(data.features.filter((f) => f.level === "requirement")).toHaveLength(2);
+    expect(data.features.filter((f) => f.level === "sub_requirement")).toHaveLength(4);
 
-    const feat = data.features[0];
+    const feat = data.features.find((f) => f.id === "demo_feat_coupon")!;
+    expect(feat.priority).toBe("P0");
+    expect(feat.reqCode).toBe("P0-1");
     expect(() => FeatureSpecSchema.parse(feat.spec)).not.toThrow();
 
     const events = data.eventsByFeature[feat.id];

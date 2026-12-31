@@ -48,9 +48,9 @@ interface DominoGanttProps {
   onJumpToFlowNode: (nodeId: string) => void;
 }
 
-const HOUR_PX = 36;
+const HOUR_PX = 22;
 const ROW_H = 54;
-const LEFT_COL_W = 264;
+const LEFT_COL_W = 256;
 
 const NODE_STATUS_COLORS: Record<NodeProgressStatus, string> = {
   idle: "var(--border-strong)",
@@ -399,7 +399,7 @@ export function DominoGantt({
             <Clock className="w-8 h-8 text-ink-muted mb-2" />
             <div className="text-sm font-semibold text-ink">当前尚无排期任务</div>
             <p className="text-xs text-ink-secondary mt-1 max-w-md">
-              前往「流图动画 Spec」页点击「从流图派生 DAG 任务」，系统会自动继承上下游依赖并计算关键路径。
+              前往「6 维演播室」页点击「一键派生任务」，系统会自动继承上下游依赖并计算关键路径。
             </p>
           </div>
         ) : (

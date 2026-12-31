@@ -31,8 +31,22 @@ CREATE TABLE IF NOT EXISTS releases (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS features (
   id TEXT PRIMARY KEY,
+  project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  parent_id TEXT,
+  level TEXT NOT NULL DEFAULT 'sub_requirement',
+  priority TEXT NOT NULL DEFAULT 'P1',
+  req_code TEXT NOT NULL DEFAULT '',
   release_id TEXT REFERENCES releases(id) ON DELETE SET NULL,
   title TEXT NOT NULL,
   status TEXT NOT NULL,
@@ -115,6 +129,28 @@ export function openPrismDatabase(dbPath: string): PrismDatabaseHandle {
   }
   const sqlite = new Database(dbPath);
   sqlite.exec(BOOTSTRAP_SQL);
+
+  // Seamless migration for existing v0.1.x databases upgrading to Project -> Requirement -> P-SubRequirement hierarchy
+  const cols = sqlite
+    .prepare("PRAGMA table_info(features)")
+    .all() as { name: string }[];
+  const colSet = new Set(cols.map((c) => c.name));
+  if (!colSet.has("project_id")) {
+    sqlite.exec("ALTER TABLE features ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;");
+  }
+  if (!colSet.has("parent_id")) {
+    sqlite.exec("ALTER TABLE features ADD COLUMN parent_id TEXT;");
+  }
+  if (!colSet.has("level")) {
+    sqlite.exec("ALTER TABLE features ADD COLUMN level TEXT NOT NULL DEFAULT 'sub_requirement';");
+  }
+  if (!colSet.has("priority")) {
+    sqlite.exec("ALTER TABLE features ADD COLUMN priority TEXT NOT NULL DEFAULT 'P1';");
+  }
+  if (!colSet.has("req_code")) {
+    sqlite.exec("ALTER TABLE features ADD COLUMN req_code TEXT NOT NULL DEFAULT '';");
+  }
+
   const db = drizzle(sqlite, { schema });
   return { sqlite, db };
 }

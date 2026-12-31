@@ -6,6 +6,7 @@ import type {
   GeneratedSpecResult,
   GenerateSpecFromNLInput,
   InsertAdhocTaskInput,
+  Project,
   Release,
   ReleaseGateSummary,
   ReportVerificationResultInput,
@@ -14,6 +15,7 @@ import type {
   TimelineEvent,
   UpsertEntityInput,
   UpsertFeatureSpecInput,
+  UpsertProjectInput,
   UpsertReleaseInput,
   UpsertTaskInput,
   UpsertVerificationInput,
@@ -47,6 +49,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const prismApi = {
+  listProjects: () => request<{ projects: Project[] }>("/api/projects"),
+  upsertProject: (input: UpsertProjectInput) =>
+    request<{ project: Project }>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  deleteProject: (id: string) =>
+    request<{ deleted: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
+
   listFeatures: () => request<{ features: Feature[] }>("/api/features"),
   getFeatureDetail: (id: string) => request<FeatureDetailResponse>(`/api/features/${id}`),
   upsertFeatureSpec: (input: UpsertFeatureSpecInput) =>

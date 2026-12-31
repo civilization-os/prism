@@ -332,7 +332,7 @@ export function VerificationPanel({
         className="w-96 xl:w-[440px] shrink-0 border-l overflow-y-auto p-4 space-y-4"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
       >
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+        <div className="text-[11.5px] font-semibold tracking-wide text-ink-muted">
           Agent 执行证据抽屉（1 秒抽查）
         </div>
 

@@ -1,9 +1,11 @@
 import {
   computeSchedule,
+  synthesizeSpecFromNaturalLanguage,
   workHoursToTimestamp,
   type Entity,
   type Feature,
   type FeatureSpec,
+  type Project,
   type Release,
   type Task,
   type TimelineEvent,
@@ -22,64 +24,64 @@ export interface TutorialStepGuide {
 
 export const TUTORIAL_STEPS: TutorialStepGuide[] = [
   {
-    id: "step-flow-play",
+    id: "step-tree-hierarchy",
     stepNumber: 1,
-    title: "实时 6 维流图动画与活的数据胶囊",
+    title: "项目 → 主需求 → P 级拆解子需求",
     subtitle:
-      "用结构化 6 维 Spec 替代静态 PRD：点击底部「播放」，镜头将自动聚焦每个执行节点，沿连线流动的数据胶囊点击即可展开 JSON Payload Diff。",
+      "左侧目录树按真实研发维度组织：项目下挂主需求（REQ-01），主需求向下拆解为 P0/P1/P2 子需求。点击主需求可进入拆解工作台，点击任意 P 级子需求进入 6 维演播室。",
     targetTab: "flow",
-    highlightHint: "试试按空格键播放/暂停，或点击连线上流动的数据胶囊查看字段增删改 Diff。",
-    actionHint: "点击下方进度条的「播放」或直接点击任意「数据胶囊」",
+    highlightHint: "试试点击左侧的 REQ-01 或切换 P0-1 / P0-2 查看不同子需求。",
+    actionHint: "点击左侧目录树中的 REQ-01 体验需求拆解看板，或留在本页播放 6 维演播",
+  },
+  {
+    id: "step-remotion-cinema",
+    stepNumber: 2,
+    title: "Remotion 6 维演播室与逐帧变形 JSON",
+    subtitle:
+      "点击底部「播放」或直接左右拖拽红色播放头：上方信号流、状态机轨道、6 维约束矩阵与右侧 JSON Payload Diff 终端会像 Remotion 动画一样逐帧同步变形。",
+    targetTab: "flow",
+    highlightHint: "按 Space 播放/暂停，拖拽底部多轨时间轴可任意定位到某一毫秒。",
+    actionHint: "点击底部「播放」或拖拽红色播放头，观察右侧 JSON 字段实时增删改",
   },
   {
     id: "step-constraint-gate",
-    stepNumber: 2,
-    title: "点击约束安检门，实时切换异常兜底流",
-    subtitle:
-      "挂在节点上的限流、幂等与并发锁不再只是文字备注。点击任意琥珀色「安检门」节点，动画会立即切换演示拦截后的报错与降级兜底路径。",
-    targetTab: "flow",
-    highlightHint: "点击画布中的「Redis Lua 原子扣库存安检门」或顶部切换到「异常兜底流」。",
-    actionHint: "点击画布里的安检门节点，观察数据流切换至 409/429 兜底节点",
-  },
-  {
-    id: "step-graph-to-tasks",
     stepNumber: 3,
-    title: "图生任务与契约先行解耦",
+    title: "点击约束安检门，实时拦截切入异常兜底流",
     subtitle:
-      "右侧可随时查看 6 维契约/不变量，并一键将流图节点派生为 DAG 执行任务；开启「契约先行」会自动创建前置 Mock 节点让前后端并行推进。",
+      "点击舞台中央或底部 CONSTRAINTS 轨道上的琥珀色安检门（如 429 / 409），演播室立即切入异常分支，演示请求被拦截并路由至兜底响应的完整过程。",
     targetTab: "flow",
-    highlightHint: "顶部工具栏可随时点「从流图派生任务」或展开右侧 6 维 Spec 面板。",
-    actionHint: "准备好了就进入下一步，体验多米诺排期与突发插单挤压",
+    highlightHint: "点击 CONSTRAINTS 轨道上的「🛡 COUPON_SOLD_OUT」即可切换 409 分支。",
+    actionHint: "点击轨道或顶部的 429/409 安检门，体验异常流实时切换",
   },
   {
     id: "step-domino-gantt",
     stepNumber: 4,
     title: "多米诺甘特图、What-If 沙盒与突发插单",
     subtitle:
-      "红色高亮为 CPM 关键路径，底部为人员日负载热力条。你可以拖拽任务块在沙盒试排，或点击「插入突发插单」观察任务被物理切分并多米诺顺延下游。",
+      "红色高亮为 CPM 关键路径，底部为人员日负载热力条。横向拖拽任务条可 60fps 试排，点击「+ 插入突发插单」观察任务被物理切分并多米诺顺延下游。",
     targetTab: "gantt",
-    highlightHint: "所有操作都在纯前端教程沙盒中运行，绝不弄脏正式数据库！",
-    actionHint: "试试点「+ 插入突发插单」或左右拖拽甘特任务条",
+    highlightHint: "所有操作都在纯内存教程沙盒中运行，绝不弄脏正式 SQLite 数据库！",
+    actionHint: "试试点击「+ 插入突发插单」或左右拖拽甘特任务条",
   },
   {
     id: "step-evolution-replay",
     stepNumber: 5,
     title: "15 秒排期演化延时摄影回放",
     subtitle:
-      "每次排期调整、临时插单与验证失败都被记为 Event Sourcing 关键帧。开启「演化回放」拖动时间轴，感受甘特块自动补间演化与上方流图同步点亮。",
+      "每次排期调整、临时插单与验证失败都被记为 Event Sourcing 关键帧。开启「演化延时回放」拖动时间轴，感受甘特块自动补间演化与上方流图同步点亮。",
     targetTab: "gantt",
     highlightHint: "点击甘特图顶部的「演化延时回放」开关，播放从 Day 0 到全绿交付的 8 个关键帧！",
-    actionHint: "开启「演化延时回放」并点击播放，观察多米诺历史全过程",
+    actionHint: "开启「演化延时回放」并点击播放，回看完整演化历史",
   },
   {
     id: "step-verify-evidence",
     stepNumber: 6,
     title: "外部 Agent 验证证据槽与失败自动回流",
     subtitle:
-      "外部 Agent 通过 MCP 1:1 回传执行状态、压测日志与响应 JSON。验证失败时支持一键自动派生修复任务或写入甘特图突发块，形成闭环。",
+      "外部 Agent 通过 MCP 1:1 回传执行状态、压测日志与响应 JSON。验证失败时支持自动派生修复任务或写入甘特图突发块，形成闭环。",
     targetTab: "verify",
-    highlightHint: "点击任意验证点查看右侧「证据抽屉」，或点击「模拟 Agent 回传失败并自动回流」。",
-    actionHint: "完成体验后可随时退出教程进入干净的正式工作区（设置里随时可重开教程）",
+    highlightHint: "点击任意验证点查看右侧「证据抽屉」，或模拟 Agent 回传失败自动回流。",
+    actionHint: "体验完毕后随时点击退出教程，回到干净的正式空库",
   },
 ];
 
@@ -111,6 +113,7 @@ const MOCK_EVIDENCE_SVG_DATA_URL =
 </svg>`);
 
 export function createTutorialSandboxData(): {
+  projects: Project[];
   entities: Entity[];
   releases: Release[];
   features: Feature[];
@@ -278,6 +281,7 @@ export function createTutorialSandboxData(): {
           stockAfter: 0,
         },
         payloadDiff: [
+          { field: "stock", op: "modify", before: 100, after: 0, note: "Lua 检测到库存已耗尽 (0)" },
           { field: "httpStatus", op: "add", after: 409 },
           { field: "errorCode", op: "add", after: "COUPON_SOLD_OUT" },
           { field: "uiButtonState", op: "modify", before: "CLAIMABLE", after: "SOLD_OUT" },
@@ -486,9 +490,17 @@ export function createTutorialSandboxData(): {
     ],
   };
 
+  const projectId = "demo_prj_double11";
+  const req1Id = "demo_req_coupon_hub";
+  const req2Id = "demo_req_risk_guard";
   const featureId = "demo_feat_coupon";
   const feature: Feature = {
     id: featureId,
+    projectId,
+    parentId: req1Id,
+    level: "sub_requirement",
+    priority: "P0",
+    reqCode: "P0-1",
     releaseId: "demo_rel_140",
     title: "高并发优惠券抢购与库存防超卖",
     status: "verifying",
@@ -915,12 +927,137 @@ export function createTutorialSandboxData(): {
     },
   ];
 
+  const projects: Project[] = [
+    {
+      id: projectId,
+      code: "PRJ-01",
+      name: "双十一大促交易中枢",
+      description: "大促高并发营销发券、核销回滚与风控防刷一体化改造项目",
+      status: "active",
+      createdAt: DEMO_BASELINE,
+    },
+  ];
+
+  const req1: Feature = {
+    id: req1Id,
+    projectId,
+    parentId: null,
+    level: "requirement",
+    priority: "P0",
+    reqCode: "REQ-01",
+    releaseId: "demo_rel_140",
+    title: "营销发券与核销闭环体系",
+    status: "in_progress",
+    spec,
+    updatedAt: DEMO_BASELINE + 4 * 24 * 3_600_000,
+  };
+
+  const p0_2Spec = synthesizeSpecFromNaturalLanguage({
+    titleHint: "下单核销与超时未支付自动回滚",
+    prompt:
+      "每分钟定时扫描超时未支付订单，加分布式锁校验优惠券仍为锁定态后自动回滚库存并释放券状态，写入订单流水表并发送 Kafka MQ 通知卡包恢复可用",
+    knownEntities: entities.map((e) => ({ type: e.type, name: e.name })),
+  }).spec;
+
+  const subP0_2: Feature = {
+    id: "demo_feat_rollback",
+    projectId,
+    parentId: req1Id,
+    level: "sub_requirement",
+    priority: "P0",
+    reqCode: "P0-2",
+    releaseId: "demo_rel_140",
+    title: "下单核销与超时未支付自动回滚",
+    status: "in_progress",
+    spec: p0_2Spec,
+    updatedAt: DEMO_BASELINE + 3 * 24 * 3_600_000,
+  };
+
+  const p1_1Spec = synthesizeSpecFromNaturalLanguage({
+    titleHint: "卡包即将过期消息触达",
+    prompt:
+      "每小时定时扫描 24 小时内即将过期的用户优惠券，做幂等防重去重后发送 Kafka MQ 驱动客户端推送提醒",
+    knownEntities: entities.map((e) => ({ type: e.type, name: e.name })),
+  }).spec;
+
+  const subP1_1: Feature = {
+    id: "demo_feat_expire_notify",
+    projectId,
+    parentId: req1Id,
+    level: "sub_requirement",
+    priority: "P1",
+    reqCode: "P1-1",
+    releaseId: "demo_rel_140",
+    title: "卡包即将过期消息触达",
+    status: "modeling",
+    spec: p1_1Spec,
+    updatedAt: DEMO_BASELINE + 2 * 24 * 3_600_000,
+  };
+
+  const p1_2Spec = synthesizeSpecFromNaturalLanguage({
+    titleHint: "设备指纹与黑产异常频控拦截",
+    prompt:
+      "在 API 网关入口校验登录态与设备指纹，对命中黑产规则与超频请求执行限流拦截返回 429，并写入风控审计表",
+    knownEntities: entities.map((e) => ({ type: e.type, name: e.name })),
+  }).spec;
+
+  const req2: Feature = {
+    id: req2Id,
+    projectId,
+    parentId: null,
+    level: "requirement",
+    priority: "P1",
+    reqCode: "REQ-02",
+    releaseId: "demo_rel_140",
+    title: "大促防刷与风控网关",
+    status: "modeling",
+    spec: p1_2Spec,
+    updatedAt: DEMO_BASELINE + 1 * 24 * 3_600_000,
+  };
+
+  const subP1_2: Feature = {
+    id: "demo_feat_risk_device",
+    projectId,
+    parentId: req2Id,
+    level: "sub_requirement",
+    priority: "P1",
+    reqCode: "P1-2",
+    releaseId: "demo_rel_140",
+    title: "设备指纹与黑产异常频控拦截",
+    status: "modeling",
+    spec: p1_2Spec,
+    updatedAt: DEMO_BASELINE + 1 * 24 * 3_600_000,
+  };
+
   return {
+    projects,
     entities,
     releases,
-    features: [feature],
-    tasksByFeature: { [featureId]: snapDay4AllDone },
-    verificationsByFeature: { [featureId]: [ver1Pass, ver2Passed, ver3Passed, ver4Pending] },
-    eventsByFeature: { [featureId]: events },
+    features: [req1, feature, subP0_2, subP1_1, req2, subP1_2],
+    tasksByFeature: {
+      [featureId]: snapDay4AllDone,
+      [subP0_2.id]: [],
+      [subP1_1.id]: [],
+      [subP1_2.id]: [],
+    },
+    verificationsByFeature: {
+      [featureId]: [ver1Pass, ver2Passed, ver3Passed, ver4Pending],
+    },
+    eventsByFeature: {
+      [featureId]: events,
+      [subP0_2.id]: [
+        {
+          id: "devt_p02_1",
+          featureId: subP0_2.id,
+          seq: 1,
+          actorType: "human",
+          actorName: "Alex",
+          eventType: "SPEC_UPDATED",
+          payload: { spec: p0_2Spec },
+          tag: "Day 0 · P0-2 超时回滚 Spec 建模",
+          createdAt: DEMO_BASELINE,
+        },
+      ],
+    },
   };
 }

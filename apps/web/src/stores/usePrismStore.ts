@@ -8,6 +8,7 @@ import {
   type Feature,
   type GeneratedSpecResult,
   type InsertAdhocTaskInput,
+  type Project,
   type Release,
   type ReleaseGateSummary,
   type ReportVerificationResultInput,
@@ -16,6 +17,7 @@ import {
   type TimelineEvent,
   type UpsertEntityInput,
   type UpsertFeatureSpecInput,
+  type UpsertProjectInput,
   type UpsertReleaseInput,
   type UpsertTaskInput,
   type UpsertVerificationInput,
@@ -53,6 +55,7 @@ function applyThemeToDocument(theme: ThemePreference) {
 }
 
 interface TutorialMemoryState {
+  projects: Project[];
   entities: Entity[];
   releases: Release[];
   features: Feature[];
@@ -65,7 +68,9 @@ interface TutorialMemoryState {
 
 function computeSandboxReleaseGates(td: TutorialMemoryState): ReleaseGateSummary[] {
   return td.releases.map((release) => {
-    const relFeatures = td.features.filter((f) => f.releaseId === release.id);
+    const relFeatures = td.features.filter(
+      (f) => f.releaseId === release.id && f.level !== "requirement",
+    );
     let totalTasks = 0;
     let doneTasks = 0;
     let totalVerifications = 0;
@@ -118,6 +123,8 @@ interface PrismStore {
   setActiveTab: (tab: AppTab) => void;
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
 
   // Tutorial Sandbox Mode (100% in-memory, never pollutes real DB!)
   tutorialMode: boolean;
@@ -138,6 +145,9 @@ interface PrismStore {
   showToast: (message: string, tone?: "info" | "success" | "warning" | "error") => void;
 
   // Active Workspace Data (hydrated from Live SQLite or Tutorial Memory)
+  projects: Project[];
+  selectedProjectId: string | null;
+  selectProject: (projectId: string | null) => void;
   features: Feature[];
   selectedFeatureId: string | null;
   tasks: Task[];
@@ -159,6 +169,8 @@ interface PrismStore {
   selectFeature: (featureId: string | null) => Promise<void>;
 
   // Unified Commands (auto-routes to live API or pure in-memory Tutorial sandbox)
+  upsertProject: (input: UpsertProjectInput) => Promise<Project>;
+  deleteProject: (projectId: string) => Promise<void>;
   generateFeatureSpec: (prompt: string, titleHint?: string) => Promise<GeneratedSpecResult>;
   upsertFeatureSpec: (input: UpsertFeatureSpecInput) => Promise<Feature>;
   deleteFeature: (featureId: string) => Promise<void>;
@@ -215,6 +227,9 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
     set({ theme });
   },
 
+  sidebarOpen: true,
+  setSidebarOpen: (open) => set({ sidebarOpen: open }),
+
   tutorialMode: false,
   tutorialStepIndex: 0,
   tutorialBannerDismissed: (() => {
@@ -255,10 +270,12 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
         },
       ],
     };
-    const firstFeature = fresh.features[0];
-    const tasks = fresh.tasksByFeature[firstFeature.id] ?? [];
-    const verifications = fresh.verificationsByFeature[firstFeature.id] ?? [];
-    const events = fresh.eventsByFeature[firstFeature.id] ?? [];
+    // Select P0-1 sub-requirement immediately so Remotion Studio opens with rich 8-frame data
+    const defaultFeature =
+      fresh.features.find((f) => f.id === "demo_feat_coupon") ?? fresh.features[0];
+    const tasks = fresh.tasksByFeature[defaultFeature.id] ?? [];
+    const verifications = fresh.verificationsByFeature[defaultFeature.id] ?? [];
+    const events = fresh.eventsByFeature[defaultFeature.id] ?? [];
     const schedule = computeSchedule(tasks);
     const step = TUTORIAL_STEPS[stepIndex] ?? TUTORIAL_STEPS[0];
 
@@ -266,9 +283,12 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
       tutorialMode: true,
       tutorialStepIndex: stepIndex,
       tutorialData: fresh,
+      sidebarOpen: true,
       activeTab: step.targetTab,
+      projects: fresh.projects,
+      selectedProjectId: fresh.projects[0]?.id ?? null,
       features: fresh.features,
-      selectedFeatureId: firstFeature.id,
+      selectedFeatureId: defaultFeature.id,
       tasks,
       verifications,
       events,
@@ -293,6 +313,8 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
       tutorialMode: false,
       tutorialData: null,
       tutorialBannerDismissed: true,
+      projects: [],
+      selectedProjectId: null,
       selectedFeatureId: null,
       features: [],
       tasks: [],
@@ -341,6 +363,9 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
     }, 3600);
   },
 
+  projects: [],
+  selectedProjectId: null,
+  selectProject: (projectId) => set({ selectedProjectId: projectId }),
   features: [],
   selectedFeatureId: null,
   tasks: [],
@@ -360,7 +385,8 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
     if (get().tutorialMode) return;
     set({ loading: true, error: null });
     try {
-      const [{ features }, { entities }, relRes, whRes] = await Promise.all([
+      const [{ projects }, { features }, { entities }, relRes, whRes] = await Promise.all([
+        prismApi.listProjects(),
         prismApi.listFeatures(),
         prismApi.listEntities(),
         prismApi.listReleases(),
@@ -370,9 +396,17 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
       const nextSelected =
         currentSelected && features.some((f) => f.id === currentSelected)
           ? currentSelected
-          : features[0]?.id ?? null;
+          : features.find((f) => f.level === "sub_requirement")?.id ?? features[0]?.id ?? null;
+
+      const currentProject = get().selectedProjectId;
+      const nextProject =
+        currentProject && projects.some((p) => p.id === currentProject)
+          ? currentProject
+          : projects[0]?.id ?? null;
 
       set({
+        projects,
+        selectedProjectId: nextProject,
         features,
         entities,
         releases: relRes.releases,
@@ -433,21 +467,80 @@ export const usePrismStore = create<PrismStore>((set, get) => ({
     }
   },
 
+  upsertProject: async (input) => {
+    if (get().tutorialMode && get().tutorialData) {
+      const td = get().tutorialData!;
+      const id = input.id ?? makeSandboxId("dprj");
+      const proj: Project = {
+        id,
+        code: input.code ?? `PRJ-${String(td.projects.length + 1).padStart(2, "0")}`,
+        name: input.name,
+        description: input.description ?? "",
+        status: input.status ?? "active",
+        createdAt: Date.now(),
+      };
+      const nextProjects = td.projects.some((p) => p.id === id)
+        ? td.projects.map((p) => (p.id === id ? proj : p))
+        : [...td.projects, proj];
+      set({
+        tutorialData: { ...td, projects: nextProjects },
+        projects: nextProjects,
+        selectedProjectId: proj.id,
+      });
+      get().showToast(`已创建项目：${proj.name}（沙盒）`, "success");
+      return proj;
+    }
+    const { project } = await prismApi.upsertProject(input);
+    await get().loadAll();
+    set({ selectedProjectId: project.id });
+    get().showToast(`已创建项目：${project.code} · ${project.name}`, "success");
+    return project;
+  },
+
+  deleteProject: async (projectId) => {
+    if (get().tutorialMode && get().tutorialData) {
+      const td = get().tutorialData!;
+      const nextProjects = td.projects.filter((p) => p.id !== projectId);
+      set({
+        tutorialData: { ...td, projects: nextProjects },
+        projects: nextProjects,
+        selectedProjectId: nextProjects[0]?.id ?? null,
+      });
+      return;
+    }
+    await prismApi.deleteProject(projectId);
+    await get().loadAll();
+    get().showToast("已删除项目", "info");
+  },
+
   upsertFeatureSpec: async (input) => {
     if (get().tutorialMode && get().tutorialData) {
       const td = get().tutorialData!;
+      const existing = input.id ? td.features.find((f) => f.id === input.id) : undefined;
       const id = input.id ?? makeSandboxId("demo_feat");
+      const level = input.level ?? existing?.level ?? (input.parentId ? "sub_requirement" : "sub_requirement");
+      const priority = input.priority ?? existing?.priority ?? "P1";
+      const autoCode =
+        level === "requirement"
+          ? `REQ-${String(td.features.filter((f) => f.level === "requirement").length + 1).padStart(2, "0")}`
+          : `${priority}-${td.features.filter((f) => f.level === "sub_requirement").length + 1}`;
       const feature: Feature = {
         id,
-        releaseId: input.releaseId ?? null,
+        projectId:
+          input.projectId !== undefined ? input.projectId : (existing?.projectId ?? get().selectedProjectId ?? null),
+        parentId: input.parentId !== undefined ? input.parentId : (existing?.parentId ?? null),
+        level,
+        priority,
+        reqCode: input.reqCode ?? existing?.reqCode ?? autoCode,
+        releaseId: input.releaseId !== undefined ? input.releaseId : (existing?.releaseId ?? null),
         title: input.title,
-        status: input.status ?? "modeling",
+        status: input.status ?? existing?.status ?? "modeling",
         spec: input.spec as Feature["spec"],
         updatedAt: Date.now(),
       };
       const nextFeatures = td.features.some((f) => f.id === id)
         ? td.features.map((f) => (f.id === id ? feature : f))
-        : [feature, ...td.features];
+        : [...td.features, feature];
       const existingEvents = td.eventsByFeature[id] ?? [];
       const evt: TimelineEvent = {
         id: makeSandboxId("devt"),

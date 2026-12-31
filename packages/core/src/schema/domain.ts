@@ -19,6 +19,19 @@ export const ReleaseSchema = z.object({
   createdAt: z.number().int(),
 });
 
+export const ProjectStatusSchema = z.enum(["active", "archived"]);
+export const ProjectSchema = z.object({
+  id: z.string().min(1),
+  code: z.string().min(1), // e.g. 'PRJ-01'
+  name: z.string().min(1),
+  description: z.string().default(""),
+  status: ProjectStatusSchema.default("active"),
+  createdAt: z.number().int(),
+});
+
+export const RequirementLevelSchema = z.enum(["requirement", "sub_requirement"]);
+export const PrioritySchema = z.enum(["P0", "P1", "P2", "P3"]);
+
 export const FeatureStatusSchema = z.enum([
   "draft",
   "modeling",
@@ -29,6 +42,11 @@ export const FeatureStatusSchema = z.enum([
 
 export const FeatureSchema = z.object({
   id: z.string().min(1),
+  projectId: z.string().nullable().default(null),
+  parentId: z.string().nullable().default(null),
+  level: RequirementLevelSchema.default("sub_requirement"),
+  priority: PrioritySchema.default("P1"),
+  reqCode: z.string().default(""),
   releaseId: z.string().nullable().default(null),
   title: z.string().min(1),
   status: FeatureStatusSchema,
@@ -232,6 +250,10 @@ export interface ReleaseGateSummary {
   blockers: string[];
 }
 
+export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
+export type Project = z.infer<typeof ProjectSchema>;
+export type RequirementLevel = z.infer<typeof RequirementLevelSchema>;
+export type Priority = z.infer<typeof PrioritySchema>;
 export type WebhookProvider = z.infer<typeof WebhookProviderSchema>;
 export type NotificationEventType = z.infer<typeof NotificationEventTypeSchema>;
 export type WebhookConfig = z.infer<typeof WebhookConfigSchema>;

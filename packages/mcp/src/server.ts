@@ -4,6 +4,7 @@ import {
   CommitScheduleInputSchema,
   DeleteEntityInputSchema,
   DeleteFeatureInputSchema,
+  DeleteProjectInputSchema,
   DeleteTaskInputSchema,
   DeleteWebhookInputSchema,
   DeriveTasksFromGraphInputSchema,
@@ -13,6 +14,7 @@ import {
   ReportVerificationResultInputSchema,
   UpsertEntityInputSchema,
   UpsertFeatureSpecInputSchema,
+  UpsertProjectInputSchema,
   UpsertReleaseInputSchema,
   UpsertTaskInputSchema,
   UpsertVerificationInputSchema,
@@ -34,13 +36,34 @@ function jsonResult(data: unknown) {
 export function createPrismMcpServer(commands: PrismCommands): McpServer {
   const server = new McpServer({
     name: "prism-mcp",
-    version: "0.1.0",
+    version: "0.2.0",
   });
 
   // --- Read Tools ---
   server.tool(
+    "list_projects",
+    "List all Projects organizing Requirements and P-level Sub-Requirements",
+    {},
+    async () => jsonResult({ projects: commands.listProjects() }),
+  );
+
+  server.tool(
+    "upsert_project",
+    "Create or update a Project container for Requirement breakdown trees",
+    UpsertProjectInputSchema.shape,
+    async (args) => jsonResult(commands.upsertProject(args)),
+  );
+
+  server.tool(
+    "delete_project",
+    "Delete a Project (child requirements remain safely unlinked)",
+    DeleteProjectInputSchema.shape,
+    async (args) => jsonResult(commands.deleteProject(args)),
+  );
+
+  server.tool(
     "list_features",
-    "List all Prism features with their 6-dimension specs and statuses",
+    "List all Prism requirements and P-level sub-requirements with their hierarchy, priority, and 6-dimension specs",
     {},
     async () => jsonResult({ features: commands.listFeatures() }),
   );

@@ -7,9 +7,13 @@ import type {
   FeatureSpec,
   FeatureStatus,
   NotificationEventType,
+  Priority,
   PrismRepository,
+  Project,
+  ProjectStatus,
   Release,
   ReleaseStatus,
+  RequirementLevel,
   Task,
   TaskKind,
   TaskStatus,
@@ -26,6 +30,7 @@ import type { PrismDb } from "./client.js";
 import {
   entitiesTable,
   featuresTable,
+  projectsTable,
   releasesTable,
   tasksTable,
   timelineEventsTable,
@@ -146,15 +151,79 @@ export class SqlitePrismRepository implements PrismRepository {
     return release;
   }
 
-  // --- Features ---
+  // --- Projects ---
+  listProjects(): Project[] {
+    return this.db
+      .select()
+      .from(projectsTable)
+      .orderBy(asc(projectsTable.createdAt))
+      .all()
+      .map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        description: row.description,
+        status: row.status as ProjectStatus,
+        createdAt: row.createdAt,
+      }));
+  }
+
+  getProject(id: string): Project | null {
+    const row = this.db.select().from(projectsTable).where(eq(projectsTable.id, id)).get();
+    if (!row) return null;
+    return {
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      description: row.description,
+      status: row.status as ProjectStatus,
+      createdAt: row.createdAt,
+    };
+  }
+
+  upsertProject(project: Project): Project {
+    this.db
+      .insert(projectsTable)
+      .values({
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        description: project.description,
+        status: project.status,
+        createdAt: project.createdAt,
+      })
+      .onConflictDoUpdate({
+        target: projectsTable.id,
+        set: {
+          code: project.code,
+          name: project.name,
+          description: project.description,
+          status: project.status,
+        },
+      })
+      .run();
+    return project;
+  }
+
+  deleteProject(id: string): boolean {
+    const res = this.db.delete(projectsTable).where(eq(projectsTable.id, id)).run();
+    return res.changes > 0;
+  }
+
+  // --- Features (Requirements & P-Level Sub-Requirements) ---
   listFeatures(): Feature[] {
     return this.db
       .select()
       .from(featuresTable)
-      .orderBy(desc(featuresTable.updatedAt))
+      .orderBy(asc(featuresTable.priority), desc(featuresTable.updatedAt))
       .all()
       .map((row) => ({
         id: row.id,
+        projectId: row.projectId,
+        parentId: row.parentId,
+        level: (row.level as RequirementLevel) || "sub_requirement",
+        priority: (row.priority as Priority) || "P1",
+        reqCode: row.reqCode || "",
         releaseId: row.releaseId,
         title: row.title,
         status: row.status as FeatureStatus,
@@ -168,6 +237,11 @@ export class SqlitePrismRepository implements PrismRepository {
     if (!row) return null;
     return {
       id: row.id,
+      projectId: row.projectId,
+      parentId: row.parentId,
+      level: (row.level as RequirementLevel) || "sub_requirement",
+      priority: (row.priority as Priority) || "P1",
+      reqCode: row.reqCode || "",
       releaseId: row.releaseId,
       title: row.title,
       status: row.status as FeatureStatus,
@@ -181,6 +255,11 @@ export class SqlitePrismRepository implements PrismRepository {
       .insert(featuresTable)
       .values({
         id: feature.id,
+        projectId: feature.projectId,
+        parentId: feature.parentId,
+        level: feature.level,
+        priority: feature.priority,
+        reqCode: feature.reqCode,
         releaseId: feature.releaseId,
         title: feature.title,
         status: feature.status,
@@ -190,6 +269,11 @@ export class SqlitePrismRepository implements PrismRepository {
       .onConflictDoUpdate({
         target: featuresTable.id,
         set: {
+          projectId: feature.projectId,
+          parentId: feature.parentId,
+          level: feature.level,
+          priority: feature.priority,
+          reqCode: feature.reqCode,
           releaseId: feature.releaseId,
           title: feature.title,
           status: feature.status,

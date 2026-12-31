@@ -65,7 +65,19 @@ export function createPrismHttpApp(commands: PrismCommands, options: PrismHttpAp
     return c.json(result);
   });
 
-  // --- Features ---
+  // --- Projects (Top-Level Requirement Breakdown Containers) ---
+  app.get("/api/projects", (c) => c.json({ projects: commands.listProjects() }));
+
+  app.post("/api/projects", async (c) => {
+    const body = await c.req.json();
+    return c.json(commands.upsertProject(body), 201);
+  });
+
+  app.delete("/api/projects/:id", (c) =>
+    c.json(commands.deleteProject({ projectId: c.req.param("id") })),
+  );
+
+  // --- Features (Requirements & P-Level Sub-Requirements) ---
   app.get("/api/features", (c) => c.json({ features: commands.listFeatures() }));
 
   app.get("/api/features/:id", (c) => {

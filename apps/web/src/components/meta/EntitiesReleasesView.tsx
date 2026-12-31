@@ -73,6 +73,7 @@ export function EntitiesReleasesView({
 
   const [relVersion, setRelVersion] = useState("");
   const [relDate, setRelDate] = useState("");
+  const [confirmForceFreezeId, setConfirmForceFreezeId] = useState<string | null>(null);
   const [snapshotRelease, setSnapshotRelease] = useState<Release | null>(null);
   const snapshotDialogRef = useRef<HTMLDialogElement>(null);
 
@@ -125,6 +126,7 @@ export function EntitiesReleasesView({
               <select
                 value={entType}
                 onChange={(e) => setEntType(e.target.value as EntityType)}
+                aria-label="实体类型"
                 className="col-span-3 px-2 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink"
                 style={{ borderColor: "var(--border-strong)" }}
               >
@@ -137,7 +139,8 @@ export function EntitiesReleasesView({
                 type="text"
                 value={entName}
                 onChange={(e) => setEntName(e.target.value)}
-                placeholder="如 coupon-core-service"
+                aria-label="实体名称"
+                placeholder="实体名，如 coupon-api"
                 className="col-span-4 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono"
                 style={{ borderColor: "var(--border-strong)" }}
               />
@@ -145,6 +148,7 @@ export function EntitiesReleasesView({
                 type="text"
                 value={entNote}
                 onChange={(e) => setEntNote(e.target.value)}
+                aria-label="实体地址或仓库路径"
                 placeholder="URL / 仓库路径"
                 className="col-span-3 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink"
                 style={{ borderColor: "var(--border-strong)" }}
@@ -177,17 +181,20 @@ export function EntitiesReleasesView({
                 entities.map((e) => (
                   <div
                     key={e.id}
-                    className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                    className="px-3.5 py-2.5 flex items-start justify-between gap-2 text-xs"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] uppercase px-1.5 py-0.5 rounded surface-subtle text-ink-secondary">
+                        <span className="font-mono text-[10px] uppercase px-1.5 py-0.5 rounded surface-subtle text-ink-secondary shrink-0">
                           {e.type}
                         </span>
-                        <span className="font-mono font-semibold text-ink">{e.name}</span>
+                        <span className="font-mono font-semibold text-ink truncate">{e.name}</span>
                       </div>
                       {Object.keys(e.meta).length > 0 && (
-                        <div className="text-[11px] font-mono text-ink-muted mt-0.5 truncate">
+                        <div
+                          className="text-[11px] font-mono text-ink-muted mt-1 break-all leading-relaxed"
+                          title={JSON.stringify(e.meta, null, 2)}
+                        >
                           {JSON.stringify(e.meta)}
                         </div>
                       )}
@@ -196,7 +203,7 @@ export function EntitiesReleasesView({
                       type="button"
                       onClick={() => void onDeleteEntity(e.id)}
                       aria-label={`删除 ${e.name}`}
-                      className="p-1 text-ink-muted hover:text-[var(--accent-crimson)] cursor-pointer"
+                      className="p-1 text-ink-muted hover:text-[var(--accent-crimson)] cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -223,6 +230,7 @@ export function EntitiesReleasesView({
                 type="text"
                 value={relVersion}
                 onChange={(e) => setRelVersion(e.target.value)}
+                aria-label="发布版本号"
                 placeholder="版本号，如 v1.4.0"
                 className="col-span-5 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono"
                 style={{ borderColor: "var(--border-strong)" }}
@@ -231,6 +239,7 @@ export function EntitiesReleasesView({
                 type="date"
                 value={relDate}
                 onChange={(e) => setRelDate(e.target.value)}
+                aria-label="目标发版日期"
                 className="col-span-4 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono"
                 style={{ borderColor: "var(--border-strong)" }}
               />
@@ -266,6 +275,7 @@ export function EntitiesReleasesView({
                   const gate = gateMap.get(rel.id);
                   const relFeatures = features.filter((f) => f.releaseId === rel.id);
                   const isFrozen = rel.status === "frozen";
+                  const awaitingConfirm = confirmForceFreezeId === rel.id;
                   return (
                     <div
                       key={rel.id}
@@ -306,15 +316,44 @@ export function EntitiesReleasesView({
                             </button>
                           )}
                           {!isFrozen ? (
-                            <button
-                              type="button"
-                              onClick={() => void onFreezeRelease(rel.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
-                              style={{ borderColor: "var(--border-strong)" }}
-                            >
-                              <Snowflake className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                              封板并冻结快照
-                            </button>
+                            awaitingConfirm ? (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmForceFreezeId(null);
+                                    void onFreezeRelease(rel.id);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
+                                  style={{ background: "var(--accent-amber)" }}
+                                >
+                                  确认强制封板
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmForceFreezeId(null)}
+                                  className="px-2 py-1 rounded-lg text-[11px] surface-subtle text-ink-secondary cursor-pointer"
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (gate && !gate.gateReady) {
+                                    setConfirmForceFreezeId(rel.id);
+                                  } else {
+                                    void onFreezeRelease(rel.id);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
+                                style={{ borderColor: "var(--border-strong)" }}
+                              >
+                                <Snowflake className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+                                封板并冻结快照
+                              </button>
+                            )
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
                               <Lock className="w-3 h-3" /> 已归档
@@ -322,6 +361,20 @@ export function EntitiesReleasesView({
                           )}
                         </div>
                       </div>
+
+                      {awaitingConfirm && (
+                        <div
+                          role="alert"
+                          className="rounded-lg px-3 py-2 text-[11px] border"
+                          style={{
+                            background: "color-mix(in oklab, var(--accent-amber) 12%, transparent)",
+                            borderColor: "color-mix(in oklab, var(--accent-amber) 40%, transparent)",
+                            color: "var(--accent-amber)",
+                          }}
+                        >
+                          当前版本仍有未通过的验证点或未完成任务，确定跳过门禁强制封板并冻结快照吗？
+                        </div>
+                      )}
 
                       <div className="text-ink-secondary">
                         目标发版日：{rel.targetDate ?? "未定"} · 关联功能点：{relFeatures.length} 个

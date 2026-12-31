@@ -36,7 +36,7 @@ export function WindowControls() {
         onClick={() => void desktop.minimize()}
         aria-label="最小化窗口"
         title="最小化"
-        className="w-11 h-full flex items-center justify-center text-ink-secondary hover:bg-[var(--bg-subtle)] hover:text-ink transition-colors cursor-pointer"
+        className="window-ctrl-btn w-11 h-full flex items-center justify-center text-ink-secondary hover:bg-[var(--bg-subtle)] hover:text-ink transition-colors cursor-pointer"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
           <path d="M1 5.5H9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
@@ -51,7 +51,7 @@ export function WindowControls() {
         }}
         aria-label={maximized ? "还原窗口" : "最大化窗口"}
         title={maximized ? "还原" : "最大化"}
-        className="w-11 h-full flex items-center justify-center text-ink-secondary hover:bg-[var(--bg-subtle)] hover:text-ink transition-colors cursor-pointer"
+        className="window-ctrl-btn w-11 h-full flex items-center justify-center text-ink-secondary hover:bg-[var(--bg-subtle)] hover:text-ink transition-colors cursor-pointer"
       >
         {maximized ? (
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -90,7 +90,7 @@ export function WindowControls() {
         onClick={() => void desktop.close()}
         aria-label="关闭窗口（最小化到系统托盘）"
         title="隐藏到系统托盘（保持本地 MCP 在线）"
-        className="w-11 h-full flex items-center justify-center text-ink-secondary hover:bg-[#dc2626] hover:text-white transition-colors cursor-pointer"
+        className="window-ctrl-btn w-11 h-full flex items-center justify-center text-ink-secondary hover:bg-[#dc2626] hover:text-white transition-colors cursor-pointer"
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
           <path
