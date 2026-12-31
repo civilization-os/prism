@@ -22,6 +22,7 @@ import { VerificationPanel } from "./components/verify/VerificationPanel";
 import { EntitiesReleasesView } from "./components/meta/EntitiesReleasesView";
 import { TutorialWalkthrough } from "./components/tutorial/TutorialWalkthrough";
 import { SettingsModal } from "./components/settings/SettingsModal";
+import { WindowControls } from "./components/desktop/WindowControls";
 
 const NAV_TABS: { id: AppTab; label: string; icon: typeof Workflow }[] = [
   { id: "flow", label: "6 维流图动画", icon: Workflow },
@@ -149,21 +150,25 @@ export function App() {
     setTimeout(() => setFocusedNodeId(null), 1200);
   };
 
+  const isDesktop = typeof window !== "undefined" && Boolean(window.prismDesktop?.isDesktop);
+
   return (
     <div className="h-full flex flex-col overflow-hidden surface-canvas">
-      {/* Top Studio Header */}
+      {/* Top Studio Header (doubles as Modern Frameless Desktop Titlebar in Electron) */}
       <header
-        className="h-13 shrink-0 px-4 border-b flex items-center justify-between gap-3 z-30"
+        className={`h-12 shrink-0 border-b flex items-center justify-between gap-3 z-30 ${
+          isDesktop ? "desktop-drag-region pl-3.5 pr-0" : "px-4"
+        }`}
         style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
       >
         {/* Left: Brand + Feature Switcher */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
             <div
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm"
+              className="w-6.5 h-6.5 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm"
               style={{ background: "var(--accent-cobalt)" }}
             >
-              <Layers className="w-4 h-4" />
+              <Layers className="w-3.5 h-3.5" />
             </div>
             <span className="font-bold text-sm tracking-tight text-ink">Prism</span>
           </div>
@@ -175,7 +180,7 @@ export function App() {
               aria-label="切换功能点"
               value={selectedFeatureId ?? ""}
               onChange={(e) => void selectFeature(e.target.value)}
-              className="max-w-[170px] xl:max-w-[240px] text-xs font-semibold px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink truncate"
+              className="desktop-no-drag max-w-[170px] xl:max-w-[240px] text-xs font-semibold px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink truncate"
               style={{ borderColor: "var(--border-strong)" }}
             >
               {features.map((f) => (
@@ -194,7 +199,7 @@ export function App() {
               setEditingExisting(false);
               setSpecModalOpen(true);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer shrink-0 whitespace-nowrap"
+            className="desktop-no-drag inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer shrink-0 whitespace-nowrap"
             style={{ borderColor: "var(--border-strong)" }}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -203,7 +208,7 @@ export function App() {
         </div>
 
         {/* Center: Primary Workspace Tabs */}
-        <nav aria-label="主功能导航" className="flex items-center gap-1 shrink-0">
+        <nav aria-label="主功能导航" className="desktop-no-drag flex items-center gap-1 shrink-0">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -229,57 +234,61 @@ export function App() {
           })}
         </nav>
 
-        {/* Right: Tutorial Sandbox Pill + Live WS + Settings */}
-        <div className="flex items-center gap-2 shrink-0">
-          {tutorialMode ? (
-            <button
-              type="button"
-              onClick={exitTutorialMode}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
+        {/* Right: Tutorial Sandbox Pill + Live WS + Settings + Desktop Window Controls */}
+        <div className="flex items-center h-full shrink-0">
+          <div className="desktop-no-drag flex items-center gap-2 shrink-0 pr-2">
+            {tutorialMode ? (
+              <button
+                type="button"
+                onClick={exitTutorialMode}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                style={{
+                  background: "color-mix(in srgb, var(--accent-amber) 16%, transparent)",
+                  color: "var(--accent-amber)",
+                  border: "1px solid color-mix(in srgb, var(--accent-amber) 35%, transparent)",
+                }}
+                title="点击退出教程沙盒，返回干净的正式数据库"
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>教程沙盒 · 零写库</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => enterTutorialMode(0)}
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium surface-subtle text-ink-secondary hover:text-ink cursor-pointer whitespace-nowrap"
+                title="使用静态演示数据体验完整工作流，不弄脏正式库"
+              >
+                <GraduationCap className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+                <span>交互教程</span>
+              </button>
+            )}
+
+            <span
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono whitespace-nowrap"
               style={{
-                background: "color-mix(in srgb, var(--accent-amber) 16%, transparent)",
-                color: "var(--accent-amber)",
-                border: "1px solid color-mix(in srgb, var(--accent-amber) 35%, transparent)",
+                background: "var(--bg-canvas)",
+                color: wsConnected ? "var(--accent-emerald)" : "var(--ink-muted)",
+                border: "1px solid var(--border)",
               }}
-              title="点击退出教程沙盒，返回干净的正式数据库"
+              title={wsConnected ? "WebSocket 已连接，实时接收 MCP Agent 回填" : "离线重连中"}
             >
-              <GraduationCap className="w-3.5 h-3.5" />
-              <span>教程沙盒 · 零写库</span>
-            </button>
-          ) : (
+              {wsConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              <span className="hidden xl:inline">{wsConnected ? "MCP LIVE" : "OFFLINE"}</span>
+            </span>
+
             <button
               type="button"
-              onClick={() => enterTutorialMode(0)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium surface-subtle text-ink-secondary hover:text-ink cursor-pointer"
-              title="使用静态演示数据体验完整工作流，不弄脏正式库"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="打开设置与教程开关"
+              className="p-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
+              style={{ borderColor: "var(--border-strong)" }}
             >
-              <GraduationCap className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-              <span>交互教程</span>
+              <Settings className="w-4 h-4" />
             </button>
-          )}
+          </div>
 
-          <span
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono"
-            style={{
-              background: "var(--bg-canvas)",
-              color: wsConnected ? "var(--accent-emerald)" : "var(--ink-muted)",
-              border: "1px solid var(--border)",
-            }}
-            title={wsConnected ? "WebSocket 已连接，实时接收 MCP Agent 回填" : "离线重连中"}
-          >
-            {wsConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-            <span className="hidden xl:inline">{wsConnected ? "MCP LIVE" : "OFFLINE"}</span>
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="打开设置与教程开关"
-            className="p-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
-            style={{ borderColor: "var(--border-strong)" }}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
+          <WindowControls />
         </div>
       </header>
 

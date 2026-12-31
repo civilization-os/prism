@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, GraduationCap, Monitor, Moon, Sun, Terminal, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  FolderOpen,
+  GraduationCap,
+  Laptop,
+  Monitor,
+  Moon,
+  Power,
+  Sun,
+  Terminal,
+  Wrench,
+  X,
+} from "lucide-react";
 import type { ThemePreference } from "../../stores/usePrismStore";
+import type { PrismDesktopInfo } from "../../types/desktop";
 
 interface SettingsModalProps {
   open: boolean;
@@ -11,18 +25,6 @@ interface SettingsModalProps {
   onExitTutorial: () => void;
   onClose: () => void;
 }
-
-const MCP_HTTP_SNIPPET = JSON.stringify(
-  {
-    mcpServers: {
-      prism: {
-        url: "http://localhost:3456/mcp",
-      },
-    },
-  },
-  null,
-  2,
-);
 
 const MCP_STDIO_SNIPPET = JSON.stringify(
   {
@@ -49,16 +51,34 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState<"http" | "stdio" | null>(null);
+  const [desktopInfo, setDesktopInfo] = useState<PrismDesktopInfo | null>(null);
+  const desktop = typeof window !== "undefined" ? window.prismDesktop : undefined;
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open) {
       if (!dialog.open) dialog.showModal();
+      if (desktop?.isDesktop) {
+        void desktop.getDesktopInfo().then(setDesktopInfo).catch(() => {});
+      }
     } else if (dialog.open) {
       dialog.close();
     }
-  }, [open]);
+  }, [open, desktop]);
+
+  const activeMcpUrl = desktopInfo?.mcpUrl ?? "http://localhost:3456/mcp";
+  const mcpHttpSnippet = JSON.stringify(
+    {
+      mcpServers: {
+        prism: {
+          url: activeMcpUrl,
+        },
+      },
+    },
+    null,
+    2,
+  );
 
   const copySnippet = async (kind: "http" | "stdio", text: string) => {
     try {
@@ -99,6 +119,70 @@ export function SettingsModal({
       </div>
 
       <div className="p-5 space-y-5 overflow-y-auto text-xs">
+        {/* Desktop App Controls (replaces legacy File / View / Help menus cleanly!) */}
+        {desktop?.isDesktop && desktopInfo && (
+          <section
+            className="rounded-xl p-4 border space-y-3"
+            style={{ background: "var(--bg-canvas)", borderColor: "var(--border-strong)" }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Laptop className="w-4 h-4" style={{ color: "var(--accent-emerald)" }} />
+                <span className="text-sm font-semibold text-ink">Prism 桌面客户端</span>
+              </div>
+              <span className="font-mono text-[11px] px-2 py-0.5 rounded-full surface-subtle text-ink-secondary">
+                v{desktopInfo.version}
+              </span>
+            </div>
+
+            <div className="text-[11px] font-mono text-ink-muted break-all">
+              本地 SQLite：{desktopInfo.dbPath}
+            </div>
+
+            <label className="flex items-center justify-between gap-2 py-1 cursor-pointer select-none">
+              <span className="text-ink-secondary">开机自动启动（后台托管本地 MCP 服务）</span>
+              <input
+                type="checkbox"
+                checked={desktopInfo.openAtLogin}
+                onChange={async (e) => {
+                  const next = await desktop.setOpenAtLogin(e.target.checked);
+                  setDesktopInfo((prev) => (prev ? { ...prev, openAtLogin: next } : prev));
+                }}
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => void desktop.openDataDir()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
+                style={{ borderColor: "var(--border-strong)" }}
+              >
+                <FolderOpen className="w-3.5 h-3.5" /> 打开数据目录
+              </button>
+              <button
+                type="button"
+                onClick={() => void desktop.toggleDevTools()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
+                style={{ borderColor: "var(--border-strong)" }}
+              >
+                <Wrench className="w-3.5 h-3.5" /> 开发者工具
+              </button>
+              <button
+                type="button"
+                onClick={() => void desktop.quitApp()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ml-auto cursor-pointer font-medium"
+                style={{
+                  background: "color-mix(in srgb, var(--accent-crimson) 12%, transparent)",
+                  color: "var(--accent-crimson)",
+                }}
+              >
+                <Power className="w-3.5 h-3.5" /> 完全退出 Prism
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Interactive Tutorial Mode Control */}
         <section
           className="rounded-xl p-4 border space-y-2.5"
@@ -199,10 +283,10 @@ export function SettingsModal({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-ink-secondary">
-              <span>Streamable HTTP（推荐 · 实时 WebSocket 同步点亮浏览器）</span>
+              <span>Streamable HTTP（推荐 · 实时 WebSocket 同步点亮客户端）</span>
               <button
                 type="button"
-                onClick={() => void copySnippet("http", MCP_HTTP_SNIPPET)}
+                onClick={() => void copySnippet("http", mcpHttpSnippet)}
                 className="inline-flex items-center gap-1 text-ink hover:underline cursor-pointer"
               >
                 {copied === "http" ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
@@ -213,7 +297,7 @@ export function SettingsModal({
               className="rounded-lg p-2.5 font-mono text-[11px] overflow-x-auto m-0 text-ink-secondary"
               style={{ background: "var(--bg-canvas)", border: "1px solid var(--border)" }}
             >
-              {MCP_HTTP_SNIPPET}
+              {mcpHttpSnippet}
             </pre>
           </div>
 

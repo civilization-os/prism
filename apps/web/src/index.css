@@ -228,3 +228,13 @@ dialog.prism-tour-popover:is(:popover-open, .\:popover-open) {
 .text-ink-muted {
   color: var(--ink-muted);
 }
+
+/* Modern Frameless Electron Desktop Titlebar Drag Regions */
+.desktop-drag-region {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.desktop-no-drag {
+  -webkit-app-region: no-drag;
+}

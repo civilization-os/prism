@@ -5,8 +5,10 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   shell,
   Tray,
 } from "electron";
@@ -17,6 +19,7 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let runningServer: RunningPrismServer | null = null;
 let isQuitting = false;
+let refreshTrayMenu: (() => void) | null = null;
 
 function resolveIconPath(): string {
   const candidates = [
@@ -49,7 +52,6 @@ async function bootEmbeddedServer(): Promise<RunningPrismServer> {
       webDistDir,
     });
   } catch {
-    // Fallback to OS-assigned free port if 3456 is already occupied
     return await startPrismServer({
       host: "127.0.0.1",
       port: 0,
@@ -59,67 +61,58 @@ async function bootEmbeddedServer(): Promise<RunningPrismServer> {
   }
 }
 
-function createApplicationMenu(server: RunningPrismServer) {
-  const mcpUrl = `http://127.0.0.1:${server.port}/mcp`;
-  const template: Electron.MenuItemConstructorOptions[] = [
-    {
-      label: "文件 (&F)",
-      submenu: [
-        {
-          label: "复制 MCP 接入地址",
-          click: () => clipboard.writeText(mcpUrl),
-        },
-        {
-          label: "打开本地数据目录",
-          click: () => void shell.openPath(app.getPath("userData")),
-        },
-        { type: "separator" },
-        {
-          label: "退出 Prism",
-          accelerator: "Alt+F4",
-          click: () => {
-            isQuitting = true;
-            app.quit();
-          },
-        },
-      ],
-    },
-    {
-      label: "视图 (&V)",
-      submenu: [
-        { role: "reload", label: "重新加载" },
-        { role: "forceReload", label: "强制刷新" },
-        { role: "toggleDevTools", label: "开发者工具" },
-        { type: "separator" },
-        { role: "resetZoom", label: "实际大小" },
-        { role: "zoomIn", label: "放大" },
-        { role: "zoomOut", label: "缩小" },
-        { role: "togglefullscreen", label: "全屏切换" },
-      ],
-    },
-    {
-      label: "帮助 (&H)",
-      submenu: [
-        {
-          label: "关于 Prism",
-          click: () => {
-            void dialog.showMessageBox({
-              type: "info",
-              title: "关于 Prism",
-              message: `Prism v${app.getVersion()}`,
-              detail: [
-                "动态化、MCP 原生需求建模与多米诺排期演化中枢",
-                `本地服务：http://127.0.0.1:${server.port}`,
-                `MCP Streamable HTTP：${mcpUrl}`,
-                `SQLite 数据路径：${server.dbPath}`,
-              ].join("\n"),
-            });
-          },
-        },
-      ],
-    },
-  ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+function registerIpcHandlers(server: RunningPrismServer) {
+  ipcMain.handle("window:minimize", () => {
+    mainWindow?.minimize();
+  });
+
+  ipcMain.handle("window:toggle-maximize", () => {
+    if (!mainWindow) return false;
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+      return false;
+    }
+    mainWindow.maximize();
+    return true;
+  });
+
+  ipcMain.handle("window:close", () => {
+    mainWindow?.close();
+  });
+
+  ipcMain.handle("window:is-maximized", () => mainWindow?.isMaximized() ?? false);
+
+  ipcMain.handle("desktop:get-info", () => ({
+    version: app.getVersion(),
+    mcpUrl: `http://127.0.0.1:${server.port}/mcp`,
+    dbPath: server.dbPath,
+    userDataDir: app.getPath("userData"),
+    openAtLogin: app.getLoginItemSettings().openAtLogin,
+  }));
+
+  ipcMain.handle("desktop:open-data-dir", async () => {
+    await shell.openPath(app.getPath("userData"));
+  });
+
+  ipcMain.handle("desktop:set-open-at-login", (_event, enabled: boolean) => {
+    app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
+    refreshTrayMenu?.();
+    return app.getLoginItemSettings().openAtLogin;
+  });
+
+  ipcMain.handle("desktop:toggle-devtools", () => {
+    if (!mainWindow) return;
+    if (mainWindow.webContents.isDevToolsOpened()) {
+      mainWindow.webContents.closeDevTools();
+    } else {
+      mainWindow.webContents.openDevTools({ mode: "detach" });
+    }
+  });
+
+  ipcMain.handle("desktop:quit", () => {
+    isQuitting = true;
+    app.quit();
+  });
 }
 
 function createTray(server: RunningPrismServer) {
@@ -148,7 +141,7 @@ function createTray(server: RunningPrismServer) {
         click: () => clipboard.writeText(`http://127.0.0.1:${server.port}/mcp`),
       },
       {
-        label: "打开数据目录",
+        label: "打开本地数据目录",
         click: () => void shell.openPath(app.getPath("userData")),
       },
       { type: "separator" },
@@ -173,6 +166,7 @@ function createTray(server: RunningPrismServer) {
     tray?.setContextMenu(menu);
   };
 
+  refreshTrayMenu = rebuildTrayMenu;
   rebuildTrayMenu();
   tray.on("double-click", () => {
     if (mainWindow) {
@@ -184,14 +178,22 @@ function createTray(server: RunningPrismServer) {
 
 function createMainWindow(server: RunningPrismServer) {
   const iconPath = resolveIconPath();
+  const initialBg = nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f6f6f3";
+
+  // Remove legacy File / View / Help native menu bar completely
+  Menu.setApplicationMenu(null);
+
   mainWindow = new BrowserWindow({
-    width: 1400,
-    height: 880,
+    width: 1420,
+    height: 890,
     minWidth: 1080,
     minHeight: 680,
-    title: "Prism · 动态需求与多米诺排期中枢",
+    title: "Prism",
     icon: existsSync(iconPath) ? iconPath : undefined,
-    backgroundColor: "#f6f6f3",
+    backgroundColor: initialBg,
+    // Modern frameless chrome while keeping Win11 native rounded corners, drop shadow & edge resize
+    titleBarStyle: "hidden",
+    autoHideMenuBar: true,
     show: false,
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
@@ -200,8 +202,37 @@ function createMainWindow(server: RunningPrismServer) {
     },
   });
 
+  mainWindow.setMenuBarVisibility(false);
+
   mainWindow.once("ready-to-show", () => {
     mainWindow?.show();
+  });
+
+  const emitMaximizeState = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send("window:maximized-changed", mainWindow.isMaximized());
+  };
+  mainWindow.on("maximize", emitMaximizeState);
+  mainWindow.on("unmaximize", emitMaximizeState);
+
+  // Preserve essential developer shortcuts without showing a legacy menu bar
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    const ctrlOrMeta = input.control || input.meta;
+    if (ctrlOrMeta && input.shift && input.key.toLowerCase() === "i") {
+      event.preventDefault();
+      mainWindow?.webContents.toggleDevTools();
+    } else if (ctrlOrMeta && input.key.toLowerCase() === "r") {
+      event.preventDefault();
+      if (input.shift) {
+        mainWindow?.webContents.reloadIgnoringCache();
+      } else {
+        mainWindow?.webContents.reload();
+      }
+    } else if (input.key === "F11") {
+      event.preventDefault();
+      mainWindow?.setFullScreen(!mainWindow.isFullScreen());
+    }
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -209,7 +240,7 @@ function createMainWindow(server: RunningPrismServer) {
     return { action: "deny" };
   });
 
-  // Closing the window minimizes to system tray so MCP server stays alive for AI agents!
+  // Closing the window minimizes to system tray so MCP server stays alive for AI agents
   mainWindow.on("close", (event) => {
     if (!isQuitting) {
       event.preventDefault();
@@ -235,7 +266,7 @@ if (!gotSingleInstanceLock) {
   app.whenReady().then(async () => {
     try {
       runningServer = await bootEmbeddedServer();
-      createApplicationMenu(runningServer);
+      registerIpcHandlers(runningServer);
       createMainWindow(runningServer);
       createTray(runningServer);
     } catch (err) {
