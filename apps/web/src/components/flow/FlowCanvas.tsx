@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Background,
   Controls,
@@ -12,6 +13,8 @@ import {
   AlertTriangle,
   Edit3,
   GitFork,
+  PanelRightClose,
+  PanelRightOpen,
   Pause,
   Play,
   RotateCcw,
@@ -72,6 +75,9 @@ function FlowCanvasInner({
   } | null>(null);
   const [contractFirst, setContractFirst] = useState(true);
   const [deriving, setDeriving] = useState(false);
+  const [specPanelOpen, setSpecPanelOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1280 : true,
+  );
 
   const allSteps = useMemo(() => buildDefaultPlaybackSteps(spec), [spec]);
   const branchSteps = useMemo(() => {
@@ -252,7 +258,7 @@ function FlowCanvasInner({
   );
 
   return (
-    <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="relative flex flex-1 min-h-0 overflow-hidden">
       {/* Main Interactive Canvas + Remotion Scrubber */}
       <div className="flex-1 flex flex-col min-w-0 relative">
         {/* Canvas Top Bar */}
@@ -335,7 +341,22 @@ function FlowCanvasInner({
               style={{ backgroundColor: "var(--accent-cobalt)" }}
             >
               <GitFork className="w-3.5 h-3.5" />
-              {deriving ? "派生中..." : "从流图派生 DAG 任务"}
+              {deriving ? "派生中..." : "生成研发任务"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSpecPanelOpen((v) => !v)}
+              aria-label={specPanelOpen ? "收起 Spec 面板" : "展开 Spec 面板"}
+              title={specPanelOpen ? "收起 Spec 面板" : "展开 Spec 面板"}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer whitespace-nowrap"
+              style={{ borderColor: "var(--border-strong)" }}
+            >
+              {specPanelOpen ? (
+                <PanelRightClose className="w-3.5 h-3.5" />
+              ) : (
+                <PanelRightOpen className="w-3.5 h-3.5" />
+              )}
+              <span>Spec 全览</span>
             </button>
           </div>
         </div>
@@ -503,14 +524,26 @@ function FlowCanvasInner({
         </div>
       </div>
 
-      {/* Right 6-Dimension Spec & Capsule Diff Inspector */}
-      <SpecInspectorPanel
-        spec={spec}
-        selectedNode={selectedNode}
-        inspectedCapsule={inspectedCapsule}
-        onClearCapsule={() => setInspectedCapsule(null)}
-        onTriggerConstraint={handleGateTriggerFallback}
-      />
+      {/* Right 6-Dimension Spec & Capsule Diff Inspector (M3 Supporting Pane with Spring Slide) */}
+      <AnimatePresence initial={false}>
+        {specPanelOpen && (
+          <motion.div
+            initial={{ x: 32, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 24, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 460, damping: 38 }}
+            className="absolute xl:static inset-y-0 right-0 z-20 flex shadow-2xl xl:shadow-none"
+          >
+            <SpecInspectorPanel
+              spec={spec}
+              selectedNode={selectedNode}
+              inspectedCapsule={inspectedCapsule}
+              onClearCapsule={() => setInspectedCapsule(null)}
+              onTriggerConstraint={handleGateTriggerFallback}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

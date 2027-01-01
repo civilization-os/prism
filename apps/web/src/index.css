@@ -1,43 +1,79 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
-/* Modern Web Guidance: page-wide color-scheme with light-dark() tokens and fallback */
+/* Prism Route A: Google Material 3 Tonal Surface Elevation + Color Roles × Linear/Geist Precision */
 :root {
   color-scheme: light dark;
 
-  --bg-canvas-light: #f6f6f3;
-  --bg-canvas-dark: #0e0f11;
-  --bg-surface-light: #ffffff;
-  --bg-surface-dark: #16171a;
-  --bg-subtle-light: #efefea;
-  --bg-subtle-dark: #1f2126;
-  --border-light: #e2e1da;
-  --border-dark: #2a2d34;
-  --border-strong-light: #cccac0;
-  --border-strong-dark: #3a3e48;
+  /* M3 5-Level Tonal Surface Scale (Pure Google/Apple Light + Refined Linear Dark) */
+  --surface-lowest-light: #f7f7f5;
+  --surface-lowest-dark: #090a0d;
+  --surface-low-light: #ffffff;
+  --surface-low-dark: #0e1014;
+  --surface-default-light: #ffffff;
+  --surface-default-dark: #15171d;
+  --surface-high-light: #f2f2ef;
+  --surface-high-dark: #1c1f27;
+  --surface-highest-light: #eaeae5;
+  --surface-highest-dark: #252934;
 
-  --ink-primary-light: #161614;
-  --ink-primary-dark: #f2f2ee;
-  --ink-secondary-light: #5c5b55;
-  --ink-secondary-dark: #9c9da6;
-  --ink-muted-light: #87867e;
-  --ink-muted-dark: #6d707a;
+  /* Whisper-quiet Hairline Borders */
+  --border-light: rgba(15, 23, 42, 0.065);
+  --border-dark: rgba(255, 255, 255, 0.07);
+  --border-strong-light: rgba(15, 23, 42, 0.12);
+  --border-strong-dark: rgba(255, 255, 255, 0.13);
+  --surface-highlight-light: rgba(255, 255, 255, 0.7);
+  --surface-highlight-dark: rgba(255, 255, 255, 0.04);
 
-  --accent-cobalt-light: #1d4ed8;
+  /* High-contrast Ink Roles */
+  --ink-primary-light: #141517;
+  --ink-primary-dark: #f2f4f8;
+  --ink-secondary-light: #52555d;
+  --ink-secondary-dark: #9ca3b4;
+  --ink-muted-light: #7c808b;
+  --ink-muted-dark: #6f7687;
+
+  /* Semantic Accent & M3 Paired Container / On-Container Roles */
+  --accent-cobalt-light: #2563eb;
   --accent-cobalt-dark: #60a5fa;
   --accent-emerald-light: #059669;
   --accent-emerald-dark: #34d399;
-  --accent-amber-light: #c27803;
+  --accent-amber-light: #b45309;
   --accent-amber-dark: #fbbf24;
   --accent-crimson-light: #dc2626;
   --accent-crimson-dark: #f87171;
   --accent-teal-light: #0f766e;
   --accent-teal-dark: #2dd4bf;
 
+  --primary-container-light: #dbeafe;
+  --primary-container-dark: rgba(59, 130, 246, 0.16);
+  --on-primary-container-light: #1e40af;
+  --on-primary-container-dark: #93c5fd;
+
+  --warning-container-light: #fef3c7;
+  --warning-container-dark: rgba(245, 158, 11, 0.16);
+  --on-warning-container-light: #92400e;
+  --on-warning-container-dark: #fcd34d;
+
+  --danger-container-light: #fee2e2;
+  --danger-container-dark: rgba(239, 68, 68, 0.16);
+  --on-danger-container-light: #991b1b;
+  --on-danger-container-dark: #fca5a5;
+
+  --success-container-light: #d1fae5;
+  --success-container-dark: rgba(16, 185, 129, 0.16);
+  --on-success-container-light: #065f46;
+  --on-success-container-dark: #6ee7b7;
+
   /* Fallback defaults (light) */
-  --bg-canvas: var(--bg-canvas-light);
-  --bg-surface: var(--bg-surface-light);
-  --bg-subtle: var(--bg-subtle-light);
+  --surface-lowest: var(--surface-lowest-light);
+  --surface-low: var(--surface-low-light);
+  --surface-high: var(--surface-high-light);
+  --surface-highest: var(--surface-highest-light);
+  --surface-highlight: var(--surface-highlight-light);
+  --bg-canvas: var(--surface-low-light);
+  --bg-surface: var(--surface-default-light);
+  --bg-subtle: var(--surface-high-light);
   --border: var(--border-light);
   --border-strong: var(--border-strong-light);
   --ink-primary: var(--ink-primary-light);
@@ -48,11 +84,24 @@
   --accent-amber: var(--accent-amber-light);
   --accent-crimson: var(--accent-crimson-light);
   --accent-teal: var(--accent-teal-light);
+  --primary-container: var(--primary-container-light);
+  --on-primary-container: var(--on-primary-container-light);
+  --warning-container: var(--warning-container-light);
+  --on-warning-container: var(--on-warning-container-light);
+  --danger-container: var(--danger-container-light);
+  --on-danger-container: var(--on-danger-container-light);
+  --success-container: var(--success-container-light);
+  --on-success-container: var(--on-success-container-light);
 
   @media (prefers-color-scheme: dark) {
-    --bg-canvas: var(--bg-canvas-dark);
-    --bg-surface: var(--bg-surface-dark);
-    --bg-subtle: var(--bg-subtle-dark);
+    --surface-lowest: var(--surface-lowest-dark);
+    --surface-low: var(--surface-low-dark);
+    --surface-high: var(--surface-high-dark);
+    --surface-highest: var(--surface-highest-dark);
+    --surface-highlight: var(--surface-highlight-dark);
+    --bg-canvas: var(--surface-low-dark);
+    --bg-surface: var(--surface-default-dark);
+    --bg-subtle: var(--surface-high-dark);
     --border: var(--border-dark);
     --border-strong: var(--border-strong-dark);
     --ink-primary: var(--ink-primary-dark);
@@ -63,12 +112,25 @@
     --accent-amber: var(--accent-amber-dark);
     --accent-crimson: var(--accent-crimson-dark);
     --accent-teal: var(--accent-teal-dark);
+    --primary-container: var(--primary-container-dark);
+    --on-primary-container: var(--on-primary-container-dark);
+    --warning-container: var(--warning-container-dark);
+    --on-warning-container: var(--on-warning-container-dark);
+    --danger-container: var(--danger-container-dark);
+    --on-danger-container: var(--on-danger-container-dark);
+    --success-container: var(--success-container-dark);
+    --on-success-container: var(--on-success-container-dark);
   }
 
   @supports (color: light-dark(white, black)) {
-    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
-    --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
-    --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+    --surface-lowest: light-dark(var(--surface-lowest-light), var(--surface-lowest-dark));
+    --surface-low: light-dark(var(--surface-low-light), var(--surface-low-dark));
+    --surface-high: light-dark(var(--surface-high-light), var(--surface-high-dark));
+    --surface-highest: light-dark(var(--surface-highest-light), var(--surface-highest-dark));
+    --surface-highlight: light-dark(var(--surface-highlight-light), var(--surface-highlight-dark));
+    --bg-canvas: light-dark(var(--surface-low-light), var(--surface-low-dark));
+    --bg-surface: light-dark(var(--surface-default-light), var(--surface-default-dark));
+    --bg-subtle: light-dark(var(--surface-high-light), var(--surface-high-dark));
     --border: light-dark(var(--border-light), var(--border-dark));
     --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
     --ink-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
@@ -79,10 +141,19 @@
     --accent-amber: light-dark(var(--accent-amber-light), var(--accent-amber-dark));
     --accent-crimson: light-dark(var(--accent-crimson-light), var(--accent-crimson-dark));
     --accent-teal: light-dark(var(--accent-teal-light), var(--accent-teal-dark));
+    --primary-container: light-dark(var(--primary-container-light), var(--primary-container-dark));
+    --on-primary-container: light-dark(var(--on-primary-container-light), var(--on-primary-container-dark));
+    --warning-container: light-dark(var(--warning-container-light), var(--warning-container-dark));
+    --on-warning-container: light-dark(var(--on-warning-container-light), var(--on-warning-container-dark));
+    --danger-container: light-dark(var(--danger-container-light), var(--danger-container-dark));
+    --on-danger-container: light-dark(var(--on-danger-container-light), var(--on-danger-container-dark));
+    --success-container: light-dark(var(--success-container-light), var(--success-container-dark));
+    --on-success-container: light-dark(var(--on-success-container-light), var(--on-success-container-dark));
   }
 
   accent-color: var(--accent-cobalt);
   scrollbar-color: var(--border-strong) transparent;
+  interpolate-size: allow-keywords;
 }
 
 :root[data-theme="light"] {
@@ -356,7 +427,11 @@ dialog.prism-tour-popover:is(:popover-open, .\:popover-open) {
   display: none;
 }
 
-/* Surface utility classes backed by CSS custom properties */
+/* Surface utility classes backed by M3 5-Level Tonal Surface Tokens */
+.surface-lowest {
+  background-color: var(--surface-lowest);
+}
+
 .surface-canvas {
   background-color: var(--bg-canvas);
 }
@@ -364,10 +439,136 @@ dialog.prism-tour-popover:is(:popover-open, .\:popover-open) {
 .surface-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
 
 .surface-subtle {
   background-color: var(--bg-subtle);
+}
+
+.surface-elevated {
+  background-color: var(--surface-highest);
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), 0 18px 42px -16px rgb(0 0 0 / 0.36);
+}
+
+/* Modern Web Guidance: Branded & Animated Customizable <select> (M3 × Linear) */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  select::picker-icon {
+    color: var(--ink-muted);
+    font-size: 0.72em;
+    margin-inline-start: auto;
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms ease;
+  }
+
+  select:open::picker-icon {
+    transform: rotate(180deg);
+    color: var(--accent-cobalt);
+  }
+
+  select::picker(select) {
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 4px;
+    margin-block: 4px;
+    min-inline-size: anchor-size(width);
+    box-shadow:
+      inset 0 1px 0 var(--surface-highlight),
+      0 14px 36px -10px rgb(0 0 0 / 0.28);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      display 160ms,
+      overlay 160ms;
+    transition-behavior: allow-discrete;
+  }
+
+  select:open::picker(select) {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--ink-primary);
+    background-color: transparent;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  select option:hover,
+  select option:focus-visible {
+    background-color: var(--surface-high);
+  }
+
+  select option:checked {
+    background-color: var(--primary-container);
+    color: var(--on-primary-container);
+    font-weight: 600;
+  }
+
+  select option::checkmark {
+    color: var(--accent-cobalt);
+    font-size: 0.85em;
+    order: 1;
+    margin-inline-start: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  select::picker(select),
+  select::picker-icon {
+    transition: none !important;
+  }
+}
+
+/* Precision thin scrollbars (Linear / Geist aesthetic) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
 }
 
 .border-hairline {

@@ -22,9 +22,13 @@ import {
 } from "lucide-react";
 import type { DemoChapter, DemoChapterKind, Feature, FeatureDemo } from "@prism/core";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
+import { InteractiveScenarioStage } from "./InteractiveScenarioStage";
+import { RemotionExplainerPlayer } from "../remotion/RemotionExplainerPlayer";
 
 interface RemotionDemoPlayerProps {
   feature: Feature;
+  preferredStage?: "remotion" | "interactive" | "external";
+  openEditorNonce?: number;
   onAttachDemo: (demo: FeatureDemo | null) => Promise<void>;
   onUploadVideo: (file: File) => Promise<{ sourceUrl: string; fileName: string }>;
   onJumpToFlowNode: (nodeId: string) => void;
@@ -377,13 +381,32 @@ function SyntheticRemotionStage({
 
 export function RemotionDemoPlayer({
   feature,
+  preferredStage,
+  openEditorNonce = 0,
   onAttachDemo,
   onUploadVideo,
   onJumpToFlowNode,
 }: RemotionDemoPlayerProps) {
   const demo = feature.spec.demo;
   const isSynthetic = Boolean(demo?.sourceUrl.startsWith("prism://"));
+  const hasExternalVideo = Boolean(demo && !isSynthetic);
   const isIframe = demo?.kind === "remotion_url";
+  const [stageSource, setStageSource] = useState<"remotion" | "interactive" | "external">(
+    preferredStage ?? (hasExternalVideo ? "external" : "remotion"),
+  );
+
+  useEffect(() => {
+    if (preferredStage) {
+      setEditing(false);
+      setStageSource(preferredStage);
+    }
+  }, [preferredStage]);
+
+  useEffect(() => {
+    if (openEditorNonce > 0) {
+      setEditing(true);
+    }
+  }, [openEditorNonce]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -415,6 +438,7 @@ export function RemotionDemoPlayer({
     setCurrentTime(0);
     setVideoError(null);
     setEditing(false);
+    setStageSource(Boolean(demo && !demo.sourceUrl.startsWith("prism://")) ? "external" : "remotion");
     const maxEnd =
       demo?.chapters.reduce((acc, c) => Math.max(acc, c.endSec), 0) ?? 0;
     setDuration(demo?.durationSec ?? (maxEnd > 0 ? maxEnd : 36));
@@ -637,6 +661,7 @@ export function RemotionDemoPlayer({
           })),
       });
       setEditing(false);
+    setStageSource(Boolean(demo && !demo.sourceUrl.startsWith("prism://")) ? "external" : "remotion");
     } finally {
       setSaving(false);
     }
@@ -649,6 +674,21 @@ export function RemotionDemoPlayer({
     ? feature.spec.nodes.find((n) => n.id === activeChapter.nodeId)
     : undefined;
 
+  // Pure stage rendering — zero extra nested toolbars (secondary actions live in parent "⋯" menu)
+  if (!editing && (stageSource !== "external" || !hasExternalVideo)) {
+    return stageSource === "interactive" ? (
+      <InteractiveScenarioStage
+        feature={feature}
+        onJumpToBlueprintNode={onJumpToFlowNode}
+      />
+    ) : (
+      <RemotionExplainerPlayer
+        feature={feature}
+        onJumpToBlueprintNode={onJumpToFlowNode}
+      />
+    );
+  }
+
   // Empty State OR Editor Mode
   if (!demo || editing) {
     return (
@@ -658,10 +698,10 @@ export function RemotionDemoPlayer({
             <div>
               <h2 className="text-base font-bold text-ink m-0 flex items-center gap-2">
                 <Clapperboard className="w-4.5 h-4.5" style={{ color: "var(--accent-cobalt)" }} />
-                {demo ? "编辑动画演示与进度条分段标记" : "接入 Remotion 动画演示"}
+                {hasExternalVideo ? "编辑外部动画与进度条分段标记" : "挂载外部 Remotion MP4 / URL"}
               </h2>
               <p className="text-xs text-ink-secondary m-0 mt-1">
-                外部 Agent 渲染的 Remotion 视频或预览页可直接挂载到本需求，并在进度条上按业务段落标记与交互跳转。
+                除内置的实时架构动画外，您也可以挂载外部 Agent 渲染的 Remotion MP4 视频或预览页 URL。
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -683,15 +723,16 @@ export function RemotionDemoPlayer({
                   </>
                 )}
               </button>
-              {demo && (
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium surface-subtle text-ink-secondary cursor-pointer"
-                >
-                  返回播放
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(false);
+                  setStageSource("remotion");
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium surface-subtle text-ink-secondary cursor-pointer"
+              >
+                返回 Remotion 视频
+              </button>
             </div>
           </div>
 

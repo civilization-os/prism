@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bot,
   CheckCircle2,
@@ -6,6 +7,8 @@ import {
   ExternalLink,
   FileJson,
   Loader2,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   Terminal,
   XCircle,
@@ -59,6 +62,9 @@ export function VerificationPanel({
   onJumpToFlowNode,
 }: VerificationPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(verifications[0]?.id ?? null);
+  const [drawerOpen, setDrawerOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1200 : true,
+  );
   const [showAddForm, setShowAddForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newExpectation, setNewExpectation] = useState("");
@@ -88,21 +94,21 @@ export function VerificationPanel({
   };
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden surface-canvas">
+    <div className="relative flex-1 flex min-h-0 overflow-hidden surface-canvas">
       {/* Left: Tasks & Verification List */}
       <div className="flex-1 overflow-y-auto p-5 space-y-6 min-w-0">
         {/* Summary KPI header */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="surface-card rounded-xl p-3.5">
+          <div className="surface-card rounded-xl p-3.5 min-w-0">
             <div className="text-[11px] font-medium text-ink-muted">拆解任务进度</div>
-            <div className="text-xl font-bold font-mono text-ink mt-1 tabular-nums">
+            <div className="text-xl font-bold font-mono text-ink mt-1 tabular-nums whitespace-nowrap">
               {tasks.filter((t) => t.status === "done").length} / {tasks.length}
             </div>
           </div>
-          <div className="surface-card rounded-xl p-3.5">
+          <div className="surface-card rounded-xl p-3.5 min-w-0">
             <div className="text-[11px] font-medium text-ink-muted">验证点通过率</div>
             <div
-              className="text-xl font-bold font-mono mt-1 tabular-nums"
+              className="text-xl font-bold font-mono mt-1 tabular-nums whitespace-nowrap"
               style={{
                 color:
                   passRate === 100 && verifications.length > 0
@@ -116,9 +122,12 @@ export function VerificationPanel({
               </span>
             </div>
           </div>
-          <div className="surface-card rounded-xl p-3.5">
+          <div className="surface-card rounded-xl p-3.5 min-w-0">
             <div className="text-[11px] font-medium text-ink-muted">MCP 外部 Agent 协议</div>
-            <div className="text-[11px] font-mono text-ink-secondary mt-2 break-all">
+            <div
+              className="text-xs font-mono text-ink-secondary mt-2 truncate"
+              title="report_verification_result"
+            >
               report_verification_result
             </div>
           </div>
@@ -126,18 +135,35 @@ export function VerificationPanel({
 
         {/* Verification Points Section */}
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold m-0 text-ink">
               业务验证点与 Agent 证据槽 ({verifications.length})
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowAddForm((s) => !s)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
-              style={{ background: "var(--accent-cobalt)" }}
-            >
-              <Plus className="w-3.5 h-3.5" /> 新增验证点
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowAddForm((s) => !s)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                style={{ background: "var(--accent-cobalt)" }}
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" /> 新增验证点
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen((v) => !v)}
+                aria-label={drawerOpen ? "收起 Agent 证据抽屉" : "展开 Agent 证据抽屉"}
+                title={drawerOpen ? "收起 Agent 证据抽屉" : "展开 Agent 证据抽屉"}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer whitespace-nowrap"
+                style={{ borderColor: "var(--border-strong)" }}
+              >
+                {drawerOpen ? (
+                  <PanelRightClose className="w-3.5 h-3.5" />
+                ) : (
+                  <PanelRightOpen className="w-3.5 h-3.5" />
+                )}
+                <span>证据抽屉</span>
+              </button>
+            </div>
           </div>
 
           {showAddForm && (
@@ -226,7 +252,10 @@ export function VerificationPanel({
                   <button
                     key={ver.id}
                     type="button"
-                    onClick={() => setSelectedId(ver.id)}
+                    onClick={() => {
+                      setSelectedId(ver.id);
+                      setDrawerOpen(true);
+                    }}
                     className="w-full text-left surface-card rounded-xl p-3.5 transition-all cursor-pointer"
                     style={{
                       borderColor: isSelected ? "var(--accent-cobalt)" : "var(--border)",
@@ -340,14 +369,31 @@ export function VerificationPanel({
         </section>
       </div>
 
-      {/* Right: 1-Second Agent Evidence Drawer */}
-      <aside
-        className="w-96 xl:w-[440px] shrink-0 border-l overflow-y-auto p-4 space-y-4"
-        style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
-      >
-        <div className="text-[11.5px] font-semibold tracking-wide text-ink-muted">
-          Agent 执行证据抽屉（1 秒抽查）
-        </div>
+      {/* Right: M3 Supporting Pane — Collapsible Agent Evidence Drawer (Spring Slide-over) */}
+      <AnimatePresence initial={false}>
+        {drawerOpen && (
+          <motion.aside
+            aria-label="Agent 执行证据抽屉"
+            initial={{ x: 32, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 24, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 460, damping: 38 }}
+            className="absolute xl:static inset-y-0 right-0 z-20 w-[min(92vw,420px)] xl:w-[430px] shrink-0 border-l overflow-y-auto p-4 space-y-4 shadow-2xl xl:shadow-none"
+            style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+          >
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[11.5px] font-semibold tracking-wide text-ink-muted">
+              Agent 执行证据抽屉（1 秒抽查）
+            </div>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              aria-label="关闭证据抽屉"
+              className="p-1 rounded-md hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer"
+            >
+              <PanelRightClose className="w-4 h-4" />
+            </button>
+          </div>
 
         {!selected ? (
           <div className="text-xs text-ink-muted py-12 text-center">
@@ -490,7 +536,9 @@ export function VerificationPanel({
             )}
           </div>
         )}
-      </aside>
+          </motion.aside>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   Layers,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Feature, Priority, Project } from "@prism/core";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
+import { PrismSelect } from "../common/PrismSelect";
 
 interface RequirementBreakdownViewProps {
   project: Project | null;
@@ -169,18 +171,18 @@ export function RequirementBreakdownView({
             快速拆解 P 级子需求（输入一句话，自动生成上下游数据流与业务约束）
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <select
+            <PrismSelect
+              ariaLabel="子需求优先级"
               value={priority}
-              onChange={(e) => setPriority(e.target.value as Priority)}
-              aria-label="子需求优先级"
-              className="px-2.5 py-2 rounded-lg border bg-[var(--bg-surface)] text-xs font-mono font-bold text-ink shrink-0"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              <option value="P0">P0 核心</option>
-              <option value="P1">P1 重要</option>
-              <option value="P2">P2 常规</option>
-              <option value="P3">P3 优化</option>
-            </select>
+              onChange={(val) => setPriority(val as Priority)}
+              className="w-28 shrink-0"
+              options={[
+                { value: "P0", label: "P0 核心" },
+                { value: "P1", label: "P1 重要" },
+                { value: "P2", label: "P2 常规" },
+                { value: "P3", label: "P3 优化" },
+              ]}
+            />
             <input
               type="text"
               value={prompt}
@@ -219,24 +221,29 @@ export function RequirementBreakdownView({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {subRequirements.map((sub) => {
+              {subRequirements.map((sub, idx) => {
                 const pColor = PRIORITY_COLOR[sub.priority];
                 return (
-                  <div
+                  <motion.article
                     key={sub.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectSubRequirement(sub.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onSelectSubRequirement(sub.id);
-                      }
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.99 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 420,
+                      damping: 32,
+                      delay: Math.min(idx * 0.045, 0.25),
                     }}
-                    className="group text-left surface-card rounded-xl p-4 space-y-2.5 transition-all hover:border-[var(--accent-cobalt)] cursor-pointer"
+                    className="group relative text-left surface-card rounded-xl p-4 space-y-2.5 transition-colors hover:bg-[var(--surface-high)] hover:border-[var(--accent-cobalt)]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onSelectSubRequirement(sub.id)}
+                        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                      >
                         <span
                           className="font-mono text-[11px] font-bold px-2 py-0.5 rounded shrink-0"
                           style={{
@@ -249,7 +256,7 @@ export function RequirementBreakdownView({
                         <span className="text-sm font-semibold text-ink truncate">
                           {sub.title}
                         </span>
-                      </div>
+                      </button>
 
                       <div className="flex items-center gap-1 shrink-0">
                         <InlineDeleteButton
@@ -258,33 +265,46 @@ export function RequirementBreakdownView({
                           onConfirm={() => onDeleteFeature(sub.id)}
                           ariaLabel={`删除子需求「${sub.title}」`}
                         />
-                        <ArrowRight
-                          className="w-4 h-4 shrink-0 text-ink-muted group-hover:translate-x-0.5 transition-transform"
-                          style={{ color: "var(--accent-cobalt)" }}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => onSelectSubRequirement(sub.id)}
+                          aria-label={`进入子需求「${sub.title}」`}
+                          className="p-1 rounded-md hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        >
+                          <ArrowRight
+                            className="w-4 h-4 shrink-0 group-hover:translate-x-0.5 transition-transform"
+                            style={{ color: "var(--accent-cobalt)" }}
+                          />
+                        </button>
                       </div>
                     </div>
 
-                    <p className="text-xs text-ink-secondary m-0 line-clamp-2 leading-relaxed">
-                      {sub.spec.summary}
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onSelectSubRequirement(sub.id)}
+                      className="block w-full text-left space-y-2.5 cursor-pointer"
+                    >
+                      <p className="text-xs text-ink-secondary m-0 line-clamp-2 leading-relaxed">
+                        {sub.spec.summary}
+                      </p>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-ink-muted">
-                      <span
-                        className="px-1.5 py-0.5 rounded surface-subtle text-ink-secondary max-w-full break-all"
-                        title={sub.spec.trigger.entryPoint}
-                      >
-                        {sub.spec.trigger.entryPoint}
-                      </span>
-                      <span className="shrink-0">{sub.spec.nodes.length} 步流程</span>
-                      <span
-                        className="inline-flex items-center gap-1 shrink-0"
-                        style={{ color: "var(--accent-amber)" }}
-                      >
-                        <ShieldAlert className="w-3 h-3" /> {sub.spec.constraints.length} 条约束
-                      </span>
-                    </div>
-                  </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-ink-muted">
+                        <span
+                          className="px-1.5 py-0.5 rounded surface-subtle text-ink-secondary max-w-full truncate"
+                          title={sub.spec.trigger.entryPoint}
+                        >
+                          {sub.spec.trigger.entryPoint}
+                        </span>
+                        <span className="shrink-0">{sub.spec.nodes.length} 个节点</span>
+                        <span
+                          className="inline-flex items-center gap-1 shrink-0"
+                          style={{ color: "var(--accent-amber)" }}
+                        >
+                          <ShieldAlert className="w-3 h-3" /> {sub.spec.constraints.length} 条约束
+                        </span>
+                      </div>
+                    </button>
+                  </motion.article>
                 );
               })}
             </div>

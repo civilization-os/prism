@@ -271,10 +271,14 @@ export function DominoGantt({
             <button
               type="button"
               onClick={() => setAdhocOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
-              style={{ backgroundColor: "var(--accent-amber)" }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer whitespace-nowrap"
+              style={{
+                backgroundColor: "var(--warning-container)",
+                color: "var(--on-warning-container)",
+                borderColor: "color-mix(in srgb, var(--accent-amber) 45%, transparent)",
+              }}
             >
-              <Zap className="w-3.5 h-3.5" />+ 插入临时任务
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />+ 插入临时任务
             </button>
           )}
 

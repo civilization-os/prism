@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   Activity,
   BookMarked,
@@ -7,10 +8,9 @@ import {
   GraduationCap,
   Layers,
   PanelLeftOpen,
-  Plus,
+  Search,
   Settings,
   Sparkles,
-  Wifi,
   WifiOff,
   Workflow,
 } from "lucide-react";
@@ -29,12 +29,13 @@ import { SettingsModal } from "./components/settings/SettingsModal";
 import { WindowControls } from "./components/desktop/WindowControls";
 import { WorkspaceTreeSidebar } from "./components/tree/WorkspaceTreeSidebar";
 import { RequirementBreakdownView } from "./components/tree/RequirementBreakdownView";
+import { CommandPalette } from "./components/common/CommandPalette";
 
 const NAV_TABS: { id: AppTab; label: string; icon: typeof Workflow }[] = [
-  { id: "flow", label: "业务流", icon: Workflow },
-  { id: "gantt", label: "排期计划", icon: GanttChart },
-  { id: "verify", label: "任务与验证", icon: CheckCircle2 },
-  { id: "meta", label: "版本与资源", icon: BookMarked },
+  { id: "flow", label: "业务", icon: Workflow },
+  { id: "gantt", label: "排期", icon: GanttChart },
+  { id: "verify", label: "验证", icon: CheckCircle2 },
+  { id: "meta", label: "版本", icon: BookMarked },
 ];
 
 export function App() {
@@ -65,8 +66,6 @@ export function App() {
     entities,
     releases,
     releaseGates,
-    webhooks,
-    webhookDeliveries,
     focusedNodeId,
     setFocusedNodeId,
     loadAll,
@@ -89,16 +88,26 @@ export function App() {
     deleteEntity,
     upsertRelease,
     freezeRelease,
-    upsertWebhook,
-    deleteWebhook,
-    testWebhook,
   } = usePrismStore();
 
   const [specModalOpen, setSpecModalOpen] = useState(false);
   const [editingExisting, setEditingExisting] = useState(false);
   const [editorContext, setEditorContext] = useState<SpecEditorInitialContext | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [forceStudioForRequirement, setForceStudioForRequirement] = useState(false);
+
+  // Global Linear-style Ctrl+K / Cmd+K command palette shortcut
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, []);
 
   // Initial load from clean SQLite backend
   useEffect(() => {
@@ -169,14 +178,6 @@ export function App() {
     [projects, currentFeature?.projectId, selectedProjectId],
   );
 
-  const parentRequirement = useMemo(
-    () =>
-      currentFeature?.parentId
-        ? features.find((f) => f.id === currentFeature.parentId) ?? null
-        : null,
-    [features, currentFeature?.parentId],
-  );
-
   const childSubRequirements = useMemo(
     () =>
       currentFeature
@@ -228,26 +229,27 @@ export function App() {
   }, [activeTab, currentFeature]);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="h-full flex flex-col overflow-hidden surface-canvas">
       <a href="#prism-main-workspace" className="skip-link visually-hidden">
         跳转到主工作区
       </a>
 
-      {/* Top Studio Header (doubles as Modern Frameless Desktop Titlebar in Electron) */}
+      {/* Minimal Single Top Header (Google / Apple calm aesthetic) */}
       <header
-        className={`h-12 shrink-0 border-b flex items-center justify-between gap-3 z-30 ${
-          isDesktop ? "desktop-drag-region pl-3 pr-0" : "px-3.5"
+        className={`h-11 shrink-0 border-b flex items-center justify-between gap-3 z-30 ${
+          isDesktop ? "desktop-drag-region pl-3 pr-0" : "px-4"
         }`}
-        style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+        style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
       >
-        {/* Left: Sidebar Toggle + Brand + Hierarchy Breadcrumb */}
+        {/* Left: Sidebar Toggle + Clean Brand */}
         <div className="flex items-center gap-2 min-w-0">
           {showSidebar && !sidebarOpen && (
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              aria-label="展开左侧需求拆解树"
-              title="展开项目与需求拆解树"
+              aria-label="展开左侧需求目录"
+              title="展开需求目录"
               className="desktop-no-drag p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer shrink-0"
             >
               <PanelLeftOpen className="w-4 h-4" />
@@ -256,79 +258,16 @@ export function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             <div
-              className="w-6.5 h-6.5 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-white font-bold text-xs"
               style={{ background: "var(--accent-cobalt)" }}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
             </div>
-            <span className="font-bold text-sm tracking-tight text-ink">Prism</span>
+            <span className="font-semibold text-sm tracking-tight text-ink">Prism</span>
           </div>
-
-          <span className="text-ink-muted">/</span>
-
-          {currentFeature ? (
-            <div className="flex items-center gap-1.5 min-w-0 text-xs">
-              {parentRequirement && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void selectFeature(parentRequirement.id);
-                      setActiveTab("flow");
-                    }}
-                    className="desktop-no-drag hidden md:inline text-ink-muted hover:text-ink truncate max-w-[120px] cursor-pointer"
-                    title={parentRequirement.title}
-                  >
-                    {parentRequirement.reqCode || parentRequirement.title}
-                  </button>
-                  <span className="hidden md:inline text-ink-muted">/</span>
-                </>
-              )}
-              <span
-                className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
-                style={{
-                  background:
-                    currentFeature.priority === "P0"
-                      ? "color-mix(in srgb, var(--accent-crimson) 14%, transparent)"
-                      : "color-mix(in srgb, var(--accent-cobalt) 14%, transparent)",
-                  color:
-                    currentFeature.priority === "P0"
-                      ? "var(--accent-crimson)"
-                      : "var(--accent-cobalt)",
-                }}
-              >
-                {currentFeature.reqCode || currentFeature.priority}
-              </span>
-              <span className="font-semibold text-ink truncate max-w-[180px] xl:max-w-[260px]">
-                {currentFeature.title}
-              </span>
-            </div>
-          ) : (
-            <span className="text-xs text-ink-muted whitespace-nowrap">空工作区</span>
-          )}
-
-          <button
-            type="button"
-            onClick={() =>
-              openNewModal({
-                projectId: selectedProjectId,
-                parentId:
-                  currentFeature?.level === "requirement"
-                    ? currentFeature.id
-                    : currentFeature?.parentId ?? null,
-                level: "sub_requirement",
-                priority: "P0",
-              })
-            }
-            className="desktop-no-drag inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer shrink-0 whitespace-nowrap"
-            style={{ borderColor: "var(--border-strong)" }}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">拆解需求</span>
-          </button>
         </div>
 
-        {/* Center: Primary Workspace Tabs */}
+        {/* Center: Clean Ghost Primary Navigation */}
         <nav aria-label="主功能导航" className="desktop-no-drag flex items-center gap-1 shrink-0">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -337,74 +276,91 @@ export function App() {
               <button
                 key={tab.id}
                 type="button"
+                title={tab.label}
+                aria-label={tab.label}
                 onClick={() => setActiveTab(tab.id)}
                 aria-current={active ? "page" : undefined}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 hover:text-ink"
                 style={{
-                  background: active ? "var(--bg-subtle)" : "transparent",
                   color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
                   fontWeight: active ? 600 : 500,
                 }}
               >
+                {active && (
+                  <motion.span
+                    layoutId="prism-top-nav-pill"
+                    aria-hidden="true"
+                    transition={{ type: "spring", stiffness: 520, damping: 36 }}
+                    className="absolute inset-0 rounded-lg"
+                    style={{ background: "var(--bg-subtle)" }}
+                  />
+                )}
                 <Icon
-                  className="w-3.5 h-3.5 shrink-0"
+                  className="relative z-10 w-3.5 h-3.5 shrink-0 opacity-85"
+                  aria-hidden="true"
                   style={{ color: active ? "var(--accent-cobalt)" : "currentColor" }}
                 />
-                <span className="hidden lg:inline">{tab.label}</span>
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Right: Tutorial Sandbox Pill + Live WS + Settings + Desktop Window Controls */}
+        {/* Right: Quiet Ghost Actions (Zero clutter; only show offline notice when disconnected) */}
         <div className="flex items-center h-full shrink-0">
-          <div className="desktop-no-drag flex items-center gap-2 shrink-0 pr-2">
+          <div className="desktop-no-drag flex items-center gap-1 shrink-0 pr-1">
             {tutorialMode ? (
               <button
                 type="button"
                 onClick={exitTutorialMode}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                style={{
-                  background: "color-mix(in oklab, var(--accent-amber) 16%, transparent)",
-                  color: "var(--accent-amber)",
-                  border: "1px solid color-mix(in oklab, var(--accent-amber) 35%, transparent)",
-                }}
-                title="点击退出示例模式，返回本地正式工作区"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                title="当前处于纯内存示例模式，点击退出返回本地正式库"
               >
-                <GraduationCap className="w-3.5 h-3.5" />
-                <span>示例模式 · 不写入</span>
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ background: "var(--accent-amber)" }}
+                />
+                <span>示例模式</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => enterTutorialMode(0)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium surface-subtle text-ink-secondary hover:text-ink cursor-pointer whitespace-nowrap"
-                title="使用内置示例数据体验完整研发流程，不写入本地数据库"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                title="使用内置示例体验完整流程，不写入本地数据库"
               >
-                <GraduationCap className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                <span>体验示例</span>
+                <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>示例</span>
               </button>
             )}
 
-            <span
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono whitespace-nowrap"
-              style={{
-                background: "var(--bg-canvas)",
-                color: wsConnected ? "var(--accent-emerald)" : "var(--ink-muted)",
-                border: "1px solid var(--border)",
-              }}
-              title={wsConnected ? "WebSocket 已连接，实时接收 MCP Agent 回填" : "离线重连中"}
+            {!wsConnected && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono text-ink-muted"
+                title="后端实时连接重连中"
+              >
+                <WifiOff className="w-3 h-3" aria-hidden="true" />
+                <span className="hidden xl:inline">离线</span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="全局搜索与命令 (Ctrl+K)"
+              title="搜索需求与命令 (Ctrl+K)"
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
             >
-              {wsConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-              <span className="hidden xl:inline">{wsConnected ? "MCP 在线" : "离线"}</span>
-            </span>
+              <Search className="w-3.5 h-3.5" aria-hidden="true" />
+              <kbd className="hidden sm:inline font-mono text-[10px] text-ink-muted">⌘K</kbd>
+            </button>
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label="打开设置与示例开关"
-              className="p-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
-              style={{ borderColor: "var(--border-strong)" }}
+              aria-label="设置"
+              title="设置与 MCP 接入"
+              className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -459,46 +415,63 @@ export function App() {
               releases={releases}
               releaseGates={releaseGates}
               features={features}
-              webhooks={webhooks}
-              webhookDeliveries={webhookDeliveries}
               onUpsertEntity={upsertEntity}
               onDeleteEntity={deleteEntity}
               onUpsertRelease={upsertRelease}
               onFreezeRelease={freezeRelease}
-              onUpsertWebhook={upsertWebhook}
-              onDeleteWebhook={deleteWebhook}
-              onTestWebhook={testWebhook}
             />
           ) : !currentFeature ? (
-            /* Clean Empty Workspace Entry (Zero dirty seed data!) */
+            /* Clean Empty Workspace Entry (Route A: M3 Tonal Surface × Linear Precision) */
             <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto">
-              <div className="max-w-xl w-full surface-card rounded-2xl p-8 space-y-6 shadow-sm">
-                <div className="space-y-2">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-ink-muted">
-                    <Activity className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                    LOCAL SQLITE READY
+              <div className="max-w-2xl w-full surface-card rounded-2xl p-8 space-y-6">
+                <div className="space-y-2.5">
+                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border"
+                    style={{
+                      background: "var(--primary-container)",
+                      color: "var(--on-primary-container)",
+                      borderColor: "color-mix(in srgb, var(--accent-cobalt) 25%, transparent)",
+                    }}
+                  >
+                    <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+                    LOCAL SQLITE READY · MCP NATIVE
                   </div>
                   <h1 className="text-2xl font-bold tracking-tight m-0 text-ink">
-                    梳理业务流、拆解任务与排期验证
+                    用 Remotion 教学视频与工程蓝图，说清每一个需求
                   </h1>
                   <p className="text-sm text-ink-secondary m-0 leading-relaxed">
-                    当前本地工作区为空，没有预置任何演示数据。你可以按「项目 → 主需求 → P 级子需求」开始整理真实业务，或先打开示例项目快速浏览完整流程。
+                    当前本地工作区干净零污染。按「项目 → 主需求 → P 级子需求」建立真实业务，或直接打开纯内存示例项目体验 16:9 教学视频、泳道蓝图、排期推演与验证闭环。
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <button
                     type="button"
                     onClick={() => enterTutorialMode(0)}
-                    className="flex flex-col items-start gap-1.5 p-4 rounded-xl text-left text-white transition-transform hover:-translate-y-0.5 cursor-pointer"
-                    style={{ background: "var(--accent-cobalt)" }}
+                    className="group relative overflow-hidden flex flex-col items-start gap-2 p-4 rounded-xl text-left border transition-colors hover:bg-[var(--surface-high)] cursor-pointer"
+                    style={{
+                      background: "var(--bg-canvas)",
+                      borderColor: "color-mix(in srgb, var(--accent-cobalt) 55%, var(--border))",
+                    }}
                   >
-                    <div className="flex items-center gap-1.5 text-sm font-semibold">
-                      <GraduationCap className="w-4 h-4" />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-0 h-[2px]"
+                      style={{ background: "var(--accent-cobalt)" }}
+                    />
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <span
+                        className="p-1.5 rounded-lg inline-flex"
+                        style={{
+                          background: "var(--primary-container)",
+                          color: "var(--on-primary-container)",
+                        }}
+                      >
+                        <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                      </span>
                       体验示例项目
                     </div>
-                    <span className="text-xs opacity-90 leading-relaxed">
-                      纯内存演练真实大促项目：需求拆解、上下游业务流与约束拦截、排期联动及验证记录，不会写入本地库。
+                    <span className="text-xs text-ink-secondary leading-relaxed">
+                      纯内存演练双十一大促项目：5 幕 Remotion 教学视频、多泳道契约蓝图、甘特回放与验证证据，绝不写入本地库。
                     </span>
                   </button>
 
@@ -507,27 +480,49 @@ export function App() {
                     onClick={() =>
                       openNewModal({ projectId: selectedProjectId, level: "requirement", priority: "P0" })
                     }
-                    className="flex flex-col items-start gap-1.5 p-4 rounded-xl text-left border transition-transform hover:-translate-y-0.5 cursor-pointer"
+                    className="group relative overflow-hidden flex flex-col items-start gap-2 p-4 rounded-xl text-left border transition-colors hover:bg-[var(--surface-high)] cursor-pointer"
                     style={{
                       background: "var(--bg-canvas)",
                       borderColor: "var(--border-strong)",
                     }}
                   >
-                    <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
-                      <Sparkles className="w-4 h-4" style={{ color: "var(--accent-emerald)" }} />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-0 h-[2px]"
+                      style={{ background: "var(--accent-emerald)" }}
+                    />
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <span
+                        className="p-1.5 rounded-lg inline-flex"
+                        style={{
+                          background: "var(--success-container)",
+                          color: "var(--on-success-container)",
+                        }}
+                      >
+                        <Sparkles className="w-4 h-4" aria-hidden="true" />
+                      </span>
                       新建第一个需求
                     </div>
                     <span className="text-xs text-ink-secondary leading-relaxed">
-                      一句话生成上下游数据流、业务约束与边界范围，写入本地 SQLite 并立即拆解研发任务。
+                      一句话自动生成泳道数据流、约束拦截、统一风格教学视频与研发任务，直接落盘本地 SQLite。
                     </span>
                   </button>
                 </div>
 
                 <div
-                  className="pt-2 border-t text-xs text-ink-muted flex items-center justify-between"
+                  className="pt-3 border-t text-xs text-ink-muted flex flex-wrap items-center justify-between gap-2"
                   style={{ borderColor: "var(--border)" }}
                 >
-                  <span>随时可在右上角「设置」中体验示例项目或复制 MCP 接入配置</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    随时按
+                    <kbd
+                      className="font-mono text-[10.5px] px-1.5 py-0.5 rounded border text-ink-secondary"
+                      style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
+                    >
+                      Ctrl + K
+                    </kbd>
+                    全局检索需求、切换主题或打开 MCP 配置
+                  </span>
                   <button
                     type="button"
                     onClick={() => setSettingsOpen(true)}
@@ -653,35 +648,67 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
       />
 
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        features={features}
+        theme={theme}
+        tutorialMode={tutorialMode}
+        onSelectFeature={(id) => void selectFeature(id)}
+        onSelectTab={setActiveTab}
+        onNewFeature={() =>
+          openNewModal({
+            projectId: selectedProjectId,
+            parentId:
+              currentFeature?.level === "requirement"
+                ? currentFeature.id
+                : currentFeature?.parentId ?? null,
+            level: "sub_requirement",
+            priority: "P0",
+          })
+        }
+        onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+        onToggleTutorial={() => (tutorialMode ? exitTutorialMode() : enterTutorialMode(0))}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
       <TutorialWalkthrough
-        active={tutorialMode}
+        active={tutorialMode && !commandOpen}
         stepIndex={tutorialStepIndex}
         dockedInSidebar={showSidebar && sidebarOpen}
         onStepChange={setTutorialStep}
         onExit={exitTutorialMode}
       />
 
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          role="status"
-          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl shadow-lg text-xs font-medium border max-w-md pointer-events-none"
-          style={{
-            background: "var(--bg-surface)",
-            borderColor:
-              toast.tone === "success"
-                ? "var(--accent-emerald)"
-                : toast.tone === "warning"
-                  ? "var(--accent-amber)"
-                  : toast.tone === "error"
-                    ? "var(--accent-crimson)"
-                    : "var(--accent-cobalt)",
-            color: "var(--ink-primary)",
-          }}
-        >
-          {toast.message}
-        </div>
-      )}
+      {/* Toast Notification (Spring slide-in from bottom-right) */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.message}
+            role="status"
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 460, damping: 32 }}
+            className="fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-xl shadow-lg text-xs font-medium border max-w-md pointer-events-none"
+            style={{
+              background: "var(--bg-surface)",
+              borderColor:
+                toast.tone === "success"
+                  ? "var(--accent-emerald)"
+                  : toast.tone === "warning"
+                    ? "var(--accent-amber)"
+                    : toast.tone === "error"
+                      ? "var(--accent-crimson)"
+                      : "var(--accent-cobalt)",
+              color: "var(--ink-primary)",
+            }}
+          >
+            {toast.message}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

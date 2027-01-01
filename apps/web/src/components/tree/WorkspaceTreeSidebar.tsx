@@ -1,16 +1,15 @@
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  ChevronDown,
   ChevronRight,
-  FolderKanban,
   GitBranch,
   Layers,
   PanelLeftClose,
   Plus,
-  Target,
 } from "lucide-react";
 import type { Feature, Priority, Project } from "@prism/core";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
+import { PrismSelect } from "../common/PrismSelect";
 
 interface WorkspaceTreeSidebarProps {
   open: boolean;
@@ -96,66 +95,45 @@ export function WorkspaceTreeSidebar({
   return (
     <aside
       aria-label="项目与需求目录"
-      className="w-64 xl:w-72 shrink-0 border-r flex flex-col min-h-0 select-none"
+      className="w-60 xl:w-64 shrink-0 border-r flex flex-col min-h-0 select-none surface-lowest"
       style={{
-        background: "var(--bg-surface)",
         borderColor: "var(--border)",
       }}
     >
-      {/* Project Header & Switcher */}
-      <div className="px-3 py-2.5 border-b space-y-2" style={{ borderColor: "var(--border)" }}>
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-secondary">
-            <FolderKanban className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-            需求目录
-          </div>
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => setAddingProject((v) => !v)}
-              title="新建项目"
-              aria-label="新建项目"
-              className="p-1 rounded hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onCollapse}
-              title="收起左侧目录"
-              aria-label="收起左侧目录"
-              className="p-1 rounded hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
-            >
-              <PanelLeftClose className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
+      {/* Compact Single-Row Project Switcher (Antigravity calm style) */}
+      <div className="px-2.5 pt-2.5 pb-2 space-y-2">
         <div className="flex items-center gap-1">
-          <select
-            aria-label="切换项目"
+          <PrismSelect
+            ariaLabel="切换项目"
             value={selectedProjectId ?? ""}
-            onChange={(e) => onSelectProject(e.target.value || null)}
-            className="flex-1 min-w-0 text-xs font-semibold px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink truncate"
-            style={{ borderColor: "var(--border-strong)" }}
+            onChange={(val) => onSelectProject(val || null)}
+            className="flex-1"
+            options={[
+              { value: "", label: `全部项目 (${projects.length})` },
+              ...projects.map((p) => ({
+                value: p.id,
+                label: `${p.code} · ${p.name}`,
+              })),
+            ]}
+          />
+          <button
+            type="button"
+            onClick={() => setAddingProject((v) => !v)}
+            title="新建项目"
+            aria-label="新建项目"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer shrink-0"
           >
-            <option value="">全部项目 ({projects.length})</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} · {p.name}
-              </option>
-            ))}
-          </select>
-
-          {activeProject && (
-            <InlineDeleteButton
-              compact
-              onConfirm={() => onDeleteProject(activeProject.id)}
-              ariaLabel={`删除项目「${activeProject.name}」`}
-              title={`删除项目「${activeProject.name}」`}
-              confirmLabel="删项目"
-            />
-          )}
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onCollapse}
+            title="收起左侧目录"
+            aria-label="收起左侧目录"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer shrink-0"
+          >
+            <PanelLeftClose className="w-3.5 h-3.5" />
+          </button>
         </div>
 
         {addingProject && (
@@ -171,25 +149,23 @@ export function WorkspaceTreeSidebar({
                     setNewProjectName("");
                     setAddingProject(false);
                   });
+                } else if (e.key === "Escape") {
+                  setAddingProject(false);
                 }
               }}
               placeholder="输入项目名，回车创建"
-              className="flex-1 min-w-0 px-2 py-1 text-xs rounded-md border bg-[var(--bg-canvas)] text-ink"
+              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border bg-[var(--bg-surface)] text-ink"
               style={{ borderColor: "var(--border-strong)" }}
             />
-            <button
-              type="button"
-              onClick={async () => {
-                if (!newProjectName.trim()) return;
-                await onCreateProject(newProjectName.trim());
-                setNewProjectName("");
-                setAddingProject(false);
-              }}
-              className="px-2 py-1 rounded-md text-[11px] font-semibold text-white cursor-pointer shrink-0"
-              style={{ background: "var(--accent-cobalt)" }}
-            >
-              创建
-            </button>
+            {activeProject && (
+              <InlineDeleteButton
+                compact
+                onConfirm={() => onDeleteProject(activeProject.id)}
+                ariaLabel={`删除项目「${activeProject.name}」`}
+                title={`删除项目「${activeProject.name}」`}
+                confirmLabel="删项目"
+              />
+            )}
           </div>
         )}
       </div>
@@ -217,56 +193,53 @@ export function WorkspaceTreeSidebar({
                 .sort((a, b) => a.priority.localeCompare(b.priority));
               const expanded = isExpanded(req.id);
               const isReqSelected = selectedFeatureId === req.id;
-              const pStyle = PRIORITY_STYLE[req.priority];
 
               return (
                 <div key={req.id} className="space-y-0.5">
-                  {/* Main Requirement Row */}
-                  <div
-                    className="group flex items-center gap-1 px-1.5 py-1.5 rounded-lg transition-colors"
-                    style={{
-                      background: isReqSelected
-                        ? "color-mix(in oklab, var(--accent-cobalt) 12%, transparent)"
-                        : "transparent",
-                    }}
-                  >
+                  {/* Main Requirement Row (Clean, zero badge clutter) */}
+                  <div className="relative group flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-[var(--surface-high)] transition-colors">
+                    {isReqSelected && (
+                      <motion.span
+                        layoutId="sidebar-active-item"
+                        aria-hidden="true"
+                        transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                        className="absolute inset-0 rounded-lg pointer-events-none"
+                        style={{ background: "var(--surface-highest)" }}
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => toggleExpand(req.id)}
                       aria-label={expanded ? `收起「${req.title}」子需求` : `展开「${req.title}」子需求`}
                       aria-expanded={expanded}
-                      className="p-0.5 text-ink-muted hover:text-ink cursor-pointer shrink-0"
+                      className="relative z-10 p-0.5 text-ink-muted hover:text-ink cursor-pointer shrink-0"
                     >
-                      {expanded ? (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      ) : (
+                      <motion.span
+                        animate={{ rotate: expanded ? 90 : 0 }}
+                        transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                        className="inline-flex"
+                      >
                         <ChevronRight className="w-3.5 h-3.5" />
-                      )}
+                      </motion.span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onSelectFeature(req.id)}
                       aria-current={isReqSelected ? "true" : undefined}
-                      className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
+                      className="relative z-10 flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
                     >
-                      <Target
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: isReqSelected ? "var(--accent-cobalt)" : "var(--ink-secondary)" }}
-                      />
                       <span
-                        className="font-mono text-[10px] font-bold px-1 py-0.5 rounded shrink-0"
-                        style={{ background: pStyle.bg, color: pStyle.color }}
+                        className={`text-[12.5px] truncate ${
+                          isReqSelected ? "font-semibold text-ink" : "font-medium text-ink"
+                        }`}
+                        title={req.title}
                       >
-                        {req.priority}
-                      </span>
-                      <span className="text-xs font-semibold text-ink truncate" title={req.title}>
-                        {req.reqCode ? `${req.reqCode} ` : ""}
                         {req.title}
                       </span>
                     </button>
 
-                    <div className="flex items-center gap-0.5 shrink-0">
+                    <div className="relative z-10 flex items-center gap-0.5 shrink-0">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -295,73 +268,92 @@ export function WorkspaceTreeSidebar({
                     </div>
                   </div>
 
-                  {/* Decomposed P-Level Sub-Requirements */}
-                  {expanded && (
-                    <div
-                      className="ml-3.5 pl-2.5 border-l space-y-0.5"
-                      style={{ borderColor: "var(--border)" }}
-                    >
-                      {children.length === 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => onCreateSubRequirement(req)}
-                          className="w-full text-left px-2 py-1 text-[11px] text-ink-muted hover:text-ink cursor-pointer"
-                        >
-                          + 拆解首个子需求
-                        </button>
-                      ) : (
-                        children.map((sub) => {
-                          const active = selectedFeatureId === sub.id;
-                          const sp = PRIORITY_STYLE[sub.priority];
-                          return (
-                            <div
-                              key={sub.id}
-                              className="group flex items-center gap-1 px-1.5 py-1 rounded-lg transition-colors"
-                              style={{
-                                background: active
-                                  ? "color-mix(in oklab, var(--accent-cobalt) 12%, transparent)"
-                                  : "transparent",
-                              }}
+                  {/* Decomposed P-Level Sub-Requirements (Smooth Spring Accordion) */}
+                  <AnimatePresence initial={false}>
+                    {expanded && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="ml-3 pl-2.5 border-l space-y-0.5 py-0.5" style={{ borderColor: "var(--border)" }}>
+                          {children.length === 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => onCreateSubRequirement(req)}
+                              className="w-full text-left px-2 py-1 text-[11px] text-ink-muted hover:text-ink cursor-pointer"
                             >
-                              <button
-                                type="button"
-                                onClick={() => onSelectFeature(sub.id)}
-                                aria-current={active ? "true" : undefined}
-                                className="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 text-left cursor-pointer"
-                              >
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: STATUS_DOT[sub.status] }}
-                                />
-                                <span
-                                  className="font-mono text-[10px] font-bold px-1 py-0.5 rounded shrink-0"
-                                  style={{ background: sp.bg, color: sp.color }}
+                              + 拆解首个子需求
+                            </button>
+                          ) : (
+                            children.map((sub) => {
+                              const active = selectedFeatureId === sub.id;
+                              return (
+                                <div
+                                  key={sub.id}
+                                  className="relative group flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-[var(--surface-high)] transition-colors"
                                 >
-                                  {sub.reqCode || sub.priority}
-                                </span>
-                                <span
-                                  className={`text-xs truncate ${
-                                    active ? "font-semibold text-ink" : "text-ink-secondary"
-                                  }`}
-                                  title={sub.title}
-                                >
-                                  {sub.title}
-                                </span>
-                              </button>
+                                  {active && (
+                                    <motion.span
+                                      layoutId="sidebar-active-item"
+                                      aria-hidden="true"
+                                      transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                                      className="absolute inset-0 rounded-lg pointer-events-none"
+                                      style={{ background: "var(--surface-highest)" }}
+                                    />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectFeature(sub.id)}
+                                    aria-current={active ? "true" : undefined}
+                                    className="relative z-10 flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                                  >
+                                    <span
+                                      className="font-mono text-[10.5px] shrink-0 text-ink-muted"
+                                      style={{
+                                        color: active ? "var(--accent-cobalt)" : "var(--ink-muted)",
+                                        fontWeight: active ? 600 : 500,
+                                      }}
+                                    >
+                                      {sub.reqCode || sub.priority}
+                                    </span>
+                                    <span
+                                      className={`text-xs truncate ${
+                                        active ? "font-semibold text-ink" : "text-ink-secondary"
+                                      }`}
+                                      title={sub.title}
+                                    >
+                                      {sub.title}
+                                    </span>
+                                  </button>
 
-                              <InlineDeleteButton
-                                compact
-                                revealOnHover
-                                onConfirm={() => onDeleteFeature(sub.id)}
-                                ariaLabel={`删除子需求「${sub.title}」`}
-                                confirmLabel="确认"
-                              />
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  )}
+                                  {active && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="relative z-10 w-1.5 h-1.5 rounded-full shrink-0"
+                                      style={{ background: "var(--accent-cobalt)" }}
+                                    />
+                                  )}
+
+                                  <div className="relative z-10 shrink-0">
+                                    <InlineDeleteButton
+                                      compact
+                                      revealOnHover
+                                      onConfirm={() => onDeleteFeature(sub.id)}
+                                      ariaLabel={`删除子需求「${sub.title}」`}
+                                      confirmLabel="确认"
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}

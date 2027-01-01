@@ -14,6 +14,7 @@ import {
   Edit3,
   GitBranch,
   Layers,
+  MoreHorizontal,
   Network,
   Pause,
   Play,
@@ -22,6 +23,9 @@ import {
   ShieldAlert,
   SkipBack,
   SkipForward,
+  Sparkles,
+  Trash2,
+  Upload,
   Workflow,
   Zap,
 } from "lucide-react";
@@ -35,6 +39,7 @@ import type {
 } from "@prism/core";
 import { FlowCanvas } from "./FlowCanvas";
 import { RemotionDemoPlayer } from "./RemotionDemoPlayer";
+import { EngineeringBlueprintView } from "./EngineeringBlueprintView";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
 
 interface RemotionSpecStudioProps {
@@ -184,8 +189,28 @@ export function RemotionSpecStudio({
   onDeriveTasks,
 }: RemotionSpecStudioProps) {
   const { spec } = feature;
-  const [viewMode, setViewMode] = useState<"flow" | "topology" | "demo">("flow");
+  const [viewMode, setViewMode] = useState<"blueprint" | "flow" | "topology" | "demo">("demo");
+  const [demoStageMode, setDemoStageMode] = useState<"remotion" | "interactive">("remotion");
+  const [demoEditorNonce, setDemoEditorNonce] = useState(0);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [blueprintJumpNodeId, setBlueprintJumpNodeId] = useState<string | null>(null);
   const [branchMode, setBranchMode] = useState<"happy" | "fallback">("happy");
+
+  useEffect(() => {
+    if (!moreMenuOpen) {
+      setConfirmDelete(false);
+      return;
+    }
+    const onDown = (e: PointerEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [moreMenuOpen]);
   const [activeFallbackConstraintId, setActiveFallbackConstraintId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(0);
@@ -367,114 +392,267 @@ export function RemotionSpecStudio({
     setPlayheadMs(ratio * totalDurationMs);
   };
 
-  const hasDemo = Boolean(spec.demo);
+  const isPrimaryDemo = viewMode === "demo";
+  const isPrimaryBlueprint = viewMode === "blueprint";
 
-  const viewModeSwitcher = (
-    <div
-      className="inline-flex rounded-lg p-0.5 border text-xs"
-      style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
-    >
-      <button
-        type="button"
-        onClick={() => setViewMode("flow")}
-        aria-pressed={viewMode === "flow"}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md cursor-pointer"
-        style={{
-          background: viewMode === "flow" ? "var(--accent-cobalt)" : "transparent",
-          color: viewMode === "flow" ? "#ffffff" : "var(--ink-secondary)",
-          fontWeight: viewMode === "flow" ? 600 : 500,
-        }}
-      >
-        <Workflow className="w-3.5 h-3.5" />
-        分步演示
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setIsPlaying(false);
-          setViewMode("topology");
-        }}
-        aria-pressed={viewMode === "topology"}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md cursor-pointer"
-        style={{
-          background: viewMode === "topology" ? "var(--accent-cobalt)" : "transparent",
-          color: viewMode === "topology" ? "#ffffff" : "var(--ink-secondary)",
-          fontWeight: viewMode === "topology" ? 600 : 500,
-        }}
-      >
-        <Network className="w-3.5 h-3.5" />
-        全景流图
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setIsPlaying(false);
-          setViewMode("demo");
-        }}
-        aria-pressed={viewMode === "demo"}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md cursor-pointer"
-        style={{
-          background: viewMode === "demo" ? "var(--accent-cobalt)" : "transparent",
-          color: viewMode === "demo" ? "#ffffff" : "var(--ink-secondary)",
-          fontWeight: viewMode === "demo" ? 600 : 500,
-        }}
-      >
-        <Clapperboard className="w-3.5 h-3.5" />
-        动画演示
-        {hasDemo && (
-          <span
-            className="w-1.5 h-1.5 rounded-full shrink-0"
-            style={{
-              backgroundColor: viewMode === "demo" ? "#6ee7b7" : "var(--accent-emerald)",
+  /* Single Clean Apple/Notion Document Header — replaces 3 stacked toolbars! */
+  const cleanDocumentHeader = (
+    <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-4 shrink-0">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <h1 className="text-base sm:text-lg font-semibold tracking-tight text-ink m-0 truncate">
+            {feature.title}
+          </h1>
+          {viewMode === "topology" && (
+            <span className="text-[11px] px-2 py-0.5 rounded-full surface-subtle text-ink-secondary shrink-0">
+              全景流图
+            </span>
+          )}
+          {viewMode === "flow" && (
+            <span className="text-[11px] px-2 py-0.5 rounded-full surface-subtle text-ink-secondary shrink-0">
+              分步演示
+            </span>
+          )}
+          {viewMode === "demo" && demoStageMode === "interactive" && (
+            <span className="text-[11px] px-2 py-0.5 rounded-full surface-subtle text-ink-secondary shrink-0">
+              交互沙盘
+            </span>
+          )}
+        </div>
+        <div className="text-xs text-ink-muted mt-0.5 flex items-center gap-2 truncate">
+          {feature.reqCode && <span className="font-mono shrink-0">{feature.reqCode}</span>}
+          {feature.reqCode && <span aria-hidden="true">·</span>}
+          <span className="truncate">{spec.summary || spec.trigger.entryPoint}</span>
+        </div>
+      </div>
+
+      {/* Right: Only ONE calm 2-way Segmented Switch + ONE "⋯" Overflow Menu */}
+      <div className="flex items-center gap-2 shrink-0">
+        <div
+          className="inline-flex rounded-xl p-1 text-xs"
+          style={{ background: "var(--bg-subtle)" }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setIsPlaying(false);
+              setDemoStageMode("remotion");
+              setViewMode("demo");
             }}
-            aria-hidden="true"
-          />
-        )}
-      </button>
+            aria-pressed={isPrimaryDemo}
+            className="relative inline-flex items-center gap-1.5 px-3 py-1 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+            style={{
+              color: isPrimaryDemo ? "var(--ink-primary)" : "var(--ink-secondary)",
+              fontWeight: isPrimaryDemo ? 600 : 500,
+            }}
+          >
+            {isPrimaryDemo && (
+              <motion.span
+                layoutId="studio-view-mode-pill"
+                aria-hidden="true"
+                transition={{ type: "spring", stiffness: 520, damping: 36 }}
+                className="absolute inset-0 rounded-lg shadow-xs"
+                style={{ background: "var(--bg-surface)" }}
+              />
+            )}
+            <Clapperboard className="relative z-10 w-3.5 h-3.5" aria-hidden="true" />
+            <span className="relative z-10">演示</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsPlaying(false);
+              setViewMode("blueprint");
+            }}
+            aria-pressed={isPrimaryBlueprint}
+            className="relative inline-flex items-center gap-1.5 px-3 py-1 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+            style={{
+              color: isPrimaryBlueprint ? "var(--ink-primary)" : "var(--ink-secondary)",
+              fontWeight: isPrimaryBlueprint ? 600 : 500,
+            }}
+          >
+            {isPrimaryBlueprint && (
+              <motion.span
+                layoutId="studio-view-mode-pill"
+                aria-hidden="true"
+                transition={{ type: "spring", stiffness: 520, damping: 36 }}
+                className="absolute inset-0 rounded-lg shadow-xs"
+                style={{ background: "var(--bg-surface)" }}
+              />
+            )}
+            <Layers className="relative z-10 w-3.5 h-3.5" aria-hidden="true" />
+            <span className="relative z-10">蓝图</span>
+          </button>
+        </div>
+
+        {/* Clean Overflow "⋯" Menu holding all secondary views & engineering actions */}
+        <div ref={moreMenuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setMoreMenuOpen((v) => !v)}
+            aria-label="更多视图与操作"
+            aria-expanded={moreMenuOpen}
+            title="更多视图与操作"
+            className="p-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+
+          <AnimatePresence>
+            {moreMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                transition={{ type: "spring", stiffness: 520, damping: 34, mass: 0.7 }}
+                className="absolute right-0 top-full mt-1.5 w-56 rounded-xl p-1.5 surface-elevated z-50 text-xs space-y-0.5"
+              >
+                <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-semibold text-ink-muted">
+                  需求操作
+                </div>
+                <button
+                  type="button"
+                  disabled={deriving}
+                  onClick={async () => {
+                    setMoreMenuOpen(false);
+                    setDeriving(true);
+                    try {
+                      await onDeriveTasks(contractFirst);
+                    } finally {
+                      setDeriving(false);
+                    }
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
+                >
+                  <GitBranch className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+                  <span>{deriving ? "拆解任务中…" : "一键生成研发任务"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    onEditSpec();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-ink-secondary" />
+                  <span>编辑需求与 Spec</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setViewMode("demo");
+                    setDemoEditorNonce((n) => n + 1);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5 text-ink-secondary" />
+                  <span>挂载外部 MP4 / Agent 指令</span>
+                </button>
+
+                <div className="my-1 border-t" style={{ borderColor: "var(--border)" }} />
+                <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-semibold text-ink-muted">
+                  扩展视角
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setDemoStageMode("interactive");
+                    setViewMode("demo");
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-ink-secondary" />
+                  <span>交互实景沙盘</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setIsPlaying(false);
+                    setViewMode("topology");
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
+                >
+                  <Network className="w-3.5 h-3.5 text-ink-secondary" />
+                  <span>全景流图</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setViewMode("flow");
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
+                >
+                  <Workflow className="w-3.5 h-3.5 text-ink-secondary" />
+                  <span>分步演示</span>
+                </button>
+
+                <div className="my-1 border-t" style={{ borderColor: "var(--border)" }} />
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--danger-container)] text-left cursor-pointer"
+                    style={{ color: "var(--accent-crimson)" }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>删除当前需求</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMoreMenuOpen(false);
+                      await onDeleteFeature();
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg font-semibold cursor-pointer"
+                    style={{
+                      background: "var(--danger-container)",
+                      color: "var(--on-danger-container)",
+                    }}
+                  >
+                    确认永久删除？
+                  </button>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
     </div>
   );
+
+  if (viewMode === "blueprint") {
+    return (
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden surface-canvas">
+        {cleanDocumentHeader}
+        <EngineeringBlueprintView
+          feature={feature}
+          focusedNodeId={blueprintJumpNodeId ?? focusedNodeId}
+        />
+      </div>
+    );
+  }
 
   if (viewMode === "demo") {
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden surface-canvas">
-        <div
-          className="px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
-          style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            {viewModeSwitcher}
-            <span className="text-xs text-ink-muted hidden sm:inline">
-              支持 Remotion 视频分段进度条、悬停预览、单段循环与外部 Agent MCP 回传
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onEditSpec}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              <Edit3 className="w-3.5 h-3.5" /> 编辑需求
-            </button>
-            <InlineDeleteButton
-              onConfirm={onDeleteFeature}
-              ariaLabel={`删除需求「${feature.title}」`}
-              label="删除"
-            />
-          </div>
-        </div>
+        {cleanDocumentHeader}
         <RemotionDemoPlayer
           feature={feature}
+          preferredStage={demoStageMode}
+          openEditorNonce={demoEditorNonce}
           onAttachDemo={onAttachDemo}
           onUploadVideo={onUploadVideo}
           onJumpToFlowNode={(nodeId) => {
-            setViewMode("flow");
-            const matchSeg = timelineSegments.find((seg) =>
-              seg.step.activeNodeIds.includes(nodeId),
-            );
-            if (matchSeg) {
-              setPlayheadMs(matchSeg.startMs + 50);
-            }
+            setViewMode("blueprint");
+            setBlueprintJumpNodeId(nodeId);
+            setTimeout(() => setBlueprintJumpNodeId(null), 1500);
           }}
         />
       </div>
@@ -483,33 +661,8 @@ export function RemotionSpecStudio({
 
   if (viewMode === "topology") {
     return (
-      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <div
-          className="px-4 py-2 border-b flex items-center justify-between gap-2 shrink-0"
-          style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
-        >
-          <div className="flex items-center gap-2">
-            {viewModeSwitcher}
-            <span className="text-xs text-ink-muted hidden sm:inline">
-              全景流图模式（可缩放拖拽查看全部节点与连线）
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onEditSpec}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              <Edit3 className="w-3.5 h-3.5" /> 编辑需求
-            </button>
-            <InlineDeleteButton
-              onConfirm={onDeleteFeature}
-              ariaLabel={`删除需求「${feature.title}」`}
-              label="删除"
-            />
-          </div>
-        </div>
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden surface-canvas">
+        {cleanDocumentHeader}
         <FlowCanvas
           feature={feature}
           focusedNodeId={focusedNodeId ?? null}
@@ -520,6 +673,8 @@ export function RemotionSpecStudio({
       </div>
     );
   }
+
+  const viewModeSwitcher = null;
 
   const playheadPct = Math.min(100, Math.max(0, (playheadMs / totalDurationMs) * 100));
   const isFallbackScene = activeStep?.branch === "fallback" || activeNode?.nodeType === "fallback";
