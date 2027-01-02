@@ -39,6 +39,9 @@ interface RemotionDemoPlayerProps {
   onUploadVideo: (file: File) => Promise<{ sourceUrl: string; fileName: string }>;
   onJumpToFlowNode: (nodeId: string) => void;
   onSaveStoryboard?: (storyboard: StoryboardScene[]) => Promise<void>;
+  onOpenAudit?: () => void;
+  onOpenBlueprint?: () => void;
+  onOpenVerify?: () => void;
 }
 
 const CHAPTER_KIND_META: Record<
@@ -394,6 +397,9 @@ export function RemotionDemoPlayer({
   onUploadVideo,
   onJumpToFlowNode,
   onSaveStoryboard,
+  onOpenAudit,
+  onOpenBlueprint,
+  onOpenVerify,
 }: RemotionDemoPlayerProps) {
   const demo = feature.spec.demo;
   const isSynthetic = Boolean(demo?.sourceUrl.startsWith("prism://"));
@@ -703,6 +709,9 @@ export function RemotionDemoPlayer({
           feature={feature}
           onJumpToBlueprintNode={onJumpToFlowNode}
           onSaveStoryboard={onSaveStoryboard}
+          onOpenAudit={onOpenAudit}
+          onOpenBlueprint={onOpenBlueprint}
+          onOpenVerify={onOpenVerify}
         />
       </Suspense>
     );

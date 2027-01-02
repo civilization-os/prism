@@ -29,20 +29,23 @@ import {
   Workflow,
   Zap,
 } from "lucide-react";
-import type {
-  AuditEditorSection,
-  Feature,
-  FeatureDemo,
-  NodeProgressStatus,
-  PlaybackStep,
-  SpecConstraint,
-  SpecNode,
-  StoryboardScene,
+import {
+  auditSpecCompleteness,
+  type AuditEditorSection,
+  type Feature,
+  type FeatureDemo,
+  type NodeProgressStatus,
+  type PlaybackStep,
+  type SpecConstraint,
+  type SpecNode,
+  type StoryboardScene,
 } from "@prism/core";
 import { FlowCanvas } from "./FlowCanvas";
 import { RemotionDemoPlayer } from "./RemotionDemoPlayer";
 import { EngineeringBlueprintView } from "./EngineeringBlueprintView";
+import { SpecAuditSheet } from "./SpecAuditSheet";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -63,6 +66,7 @@ interface RemotionSpecStudioProps {
   onDeriveTasks: (contractFirst: boolean) => Promise<void>;
   onSaveStoryboard?: (storyboard: StoryboardScene[]) => Promise<void>;
   onSyncBlueprintVerifications?: () => Promise<void>;
+  onNavigateToVerify?: () => void;
 }
 
 interface TimelineSegment {
@@ -201,8 +205,12 @@ export function RemotionSpecStudio({
   onDeriveTasks,
   onSaveStoryboard,
   onSyncBlueprintVerifications,
+  onNavigateToVerify,
 }: RemotionSpecStudioProps) {
   const { spec } = feature;
+  const auditReport = useMemo(() => auditSpecCompleteness(spec), [spec]);
+  const [headerAuditOpen, setHeaderAuditOpen] = useState(false);
+  const [syncingHeaderVers, setSyncingHeaderVers] = useState(false);
   const [viewMode, setViewMode] = useState<"blueprint" | "flow" | "topology" | "demo">("demo");
   const [demoStageMode, setDemoStageMode] = useState<"remotion" | "interactive">("remotion");
   const [demoEditorNonce, setDemoEditorNonce] = useState(0);
@@ -424,11 +432,11 @@ export function RemotionSpecStudio({
         </div>
       </div>
 
-      {/* Right: Only ONE calm 2-way Segmented Switch + ONE "⋯" Overflow Menu */}
+      {/* Right: Stitch Capsule Switch + Readiness Pill + Overflow "⋯" Menu */}
       <div className="flex items-center gap-2 shrink-0">
         <div
-          className="inline-flex rounded-xl p-1 text-xs"
-          style={{ background: "var(--bg-subtle)" }}
+          className="inline-flex rounded-full p-1 text-xs border"
+          style={{ background: "var(--surface-high)", borderColor: "var(--border)" }}
         >
           <button
             type="button"
@@ -438,7 +446,7 @@ export function RemotionSpecStudio({
               setViewMode("demo");
             }}
             aria-pressed={isPrimaryDemo}
-            className="relative inline-flex items-center gap-1.5 px-3 py-1 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+            className="relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full cursor-pointer whitespace-nowrap transition-colors"
             style={{
               color: isPrimaryDemo ? "var(--ink-primary)" : "var(--ink-secondary)",
               fontWeight: isPrimaryDemo ? 600 : 500,
@@ -449,7 +457,7 @@ export function RemotionSpecStudio({
                 layoutId="studio-view-mode-pill"
                 aria-hidden="true"
                 transition={{ type: "spring", stiffness: 520, damping: 36 }}
-                className="absolute inset-0 rounded-lg shadow-xs"
+                className="absolute inset-0 rounded-full shadow-xs"
                 style={{ background: "var(--bg-surface)" }}
               />
             )}
@@ -464,7 +472,7 @@ export function RemotionSpecStudio({
               setViewMode("blueprint");
             }}
             aria-pressed={isPrimaryBlueprint}
-            className="relative inline-flex items-center gap-1.5 px-3 py-1 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+            className="relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full cursor-pointer whitespace-nowrap transition-colors"
             style={{
               color: isPrimaryBlueprint ? "var(--ink-primary)" : "var(--ink-secondary)",
               fontWeight: isPrimaryBlueprint ? 600 : 500,
@@ -475,7 +483,7 @@ export function RemotionSpecStudio({
                 layoutId="studio-view-mode-pill"
                 aria-hidden="true"
                 transition={{ type: "spring", stiffness: 520, damping: 36 }}
-                className="absolute inset-0 rounded-lg shadow-xs"
+                className="absolute inset-0 rounded-full shadow-xs"
                 style={{ background: "var(--bg-surface)" }}
               />
             )}
@@ -483,6 +491,49 @@ export function RemotionSpecStudio({
             <span className="relative z-10">蓝图</span>
           </button>
         </div>
+
+        {/* Stitch Readiness Capsule Pill directly visible in document header */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => setHeaderAuditOpen(true)}
+              aria-label={`需求就绪度 ${auditReport.score}%`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap transition-opacity hover:opacity-90"
+              style={{
+                background:
+                  auditReport.grade === "ready"
+                    ? "var(--success-container)"
+                    : auditReport.grade === "needs_polish"
+                      ? "var(--warning-container)"
+                      : "var(--danger-container)",
+                color:
+                  auditReport.grade === "ready"
+                    ? "var(--on-success-container)"
+                    : auditReport.grade === "needs_polish"
+                      ? "var(--on-warning-container)"
+                      : "var(--on-danger-container)",
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{
+                  background:
+                    auditReport.grade === "ready"
+                      ? "var(--accent-emerald)"
+                      : auditReport.grade === "needs_polish"
+                        ? "var(--accent-amber)"
+                        : "var(--accent-crimson)",
+                }}
+              />
+              <span className="font-mono tabular-nums">就绪度 {auditReport.score}%</span>
+              {auditReport.openQuestionCount > 0 && (
+                <span className="text-[10.5px]">· {auditReport.openQuestionCount} 待决</span>
+              )}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>点击展开 8 维需求工程就绪度体检抽屉</TooltipContent>
+        </Tooltip>
 
         {/* Clean Overflow "⋯" Menu backed by Radix DropdownMenu Portal */}
         <DropdownMenu onOpenChange={(next) => !next && setConfirmDelete(false)}>
@@ -576,6 +627,28 @@ export function RemotionSpecStudio({
     </div>
   );
 
+  const sharedAuditSheet = (
+    <SpecAuditSheet
+      open={headerAuditOpen}
+      onOpenChange={setHeaderAuditOpen}
+      feature={feature}
+      onJumpToFix={(section) => onEditSpec(section)}
+      onSyncVerifications={
+        onSyncBlueprintVerifications
+          ? async () => {
+              setSyncingHeaderVers(true);
+              try {
+                await onSyncBlueprintVerifications();
+              } finally {
+                setSyncingHeaderVers(false);
+              }
+            }
+          : undefined
+      }
+      syncingVerifications={syncingHeaderVers}
+    />
+  );
+
   if (viewMode === "blueprint") {
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden surface-canvas">
@@ -586,6 +659,7 @@ export function RemotionSpecStudio({
           onEditSpecSection={(section) => onEditSpec(section)}
           onSyncVerifications={onSyncBlueprintVerifications}
         />
+        {sharedAuditSheet}
       </div>
     );
   }
@@ -601,12 +675,16 @@ export function RemotionSpecStudio({
           onAttachDemo={onAttachDemo}
           onUploadVideo={onUploadVideo}
           onSaveStoryboard={onSaveStoryboard}
+          onOpenAudit={() => setHeaderAuditOpen(true)}
+          onOpenBlueprint={() => setViewMode("blueprint")}
+          onOpenVerify={onNavigateToVerify}
           onJumpToFlowNode={(nodeId) => {
             setViewMode("blueprint");
             setBlueprintJumpNodeId(nodeId);
             setTimeout(() => setBlueprintJumpNodeId(null), 1500);
           }}
         />
+        {sharedAuditSheet}
       </div>
     );
   }

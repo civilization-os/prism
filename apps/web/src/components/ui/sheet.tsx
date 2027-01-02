@@ -37,7 +37,9 @@ export function SheetContent({
       <DialogPrimitive.Content
         className={cn(
           "fixed inset-y-0 z-[71] flex w-full max-w-md flex-col border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xl outline-none",
-          side === "right" ? "right-0 border-l" : "left-0 border-r",
+          side === "right"
+            ? "right-0 border-l data-[state=open]:animate-[prism-sheet-in-right_180ms_cubic-bezier(0.16,1,0.3,1)]"
+            : "left-0 border-r data-[state=open]:animate-[prism-sheet-in-left_180ms_cubic-bezier(0.16,1,0.3,1)]",
           className,
         )}
         {...props}
@@ -61,7 +63,7 @@ export function SheetHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 border-b border-[var(--border)] px-5 py-3.5 pr-11",
+        "shrink-0 flex flex-col gap-1 border-b border-[var(--border)] px-5 py-3.5 pr-11",
         className,
       )}
       {...props}

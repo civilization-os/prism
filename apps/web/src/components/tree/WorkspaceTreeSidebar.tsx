@@ -306,8 +306,8 @@ export function WorkspaceTreeSidebar({
                                       layoutId="sidebar-active-item"
                                       aria-hidden="true"
                                       transition={{ type: "spring", stiffness: 520, damping: 38 }}
-                                      className="absolute inset-0 rounded-lg pointer-events-none"
-                                      style={{ background: "var(--surface-highest)" }}
+                                      className="absolute inset-0 rounded-full pointer-events-none"
+                                      style={{ background: "var(--primary-container)" }}
                                     />
                                   )}
                                   <button
@@ -317,9 +317,17 @@ export function WorkspaceTreeSidebar({
                                     className="relative z-10 flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                                   >
                                     <span
-                                      className="font-mono text-[10.5px] shrink-0 text-ink-muted"
+                                      aria-hidden="true"
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
                                       style={{
-                                        color: active ? "var(--accent-cobalt)" : "var(--ink-muted)",
+                                        background: active ? "var(--accent-cobalt)" : "var(--ink-muted)",
+                                        opacity: active ? 1 : 0.45,
+                                      }}
+                                    />
+                                    <span
+                                      className="font-mono text-[10.5px] shrink-0"
+                                      style={{
+                                        color: active ? "var(--on-primary-container)" : "var(--ink-muted)",
                                         fontWeight: active ? 600 : 500,
                                       }}
                                     >
@@ -327,21 +335,14 @@ export function WorkspaceTreeSidebar({
                                     </span>
                                     <span
                                       className={`text-xs truncate ${
-                                        active ? "font-semibold text-ink" : "text-ink-secondary"
+                                        active ? "font-semibold" : "text-ink-secondary"
                                       }`}
+                                      style={active ? { color: "var(--on-primary-container)" } : undefined}
                                       title={sub.title}
                                     >
                                       {sub.title}
                                     </span>
                                   </button>
-
-                                  {active && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="relative z-10 w-1.5 h-1.5 rounded-full shrink-0"
-                                      style={{ background: "var(--accent-cobalt)" }}
-                                    />
-                                  )}
 
                                   <div className="relative z-10 shrink-0">
                                     <InlineDeleteButton
@@ -427,13 +428,12 @@ export function WorkspaceTreeSidebar({
         )}
       </div>
 
-      {/* Bottom Quick Action */}
+      {/* Bottom Quick Action (Stitch quiet full-width ghost pill) */}
       <div className="p-2.5 border-t" style={{ borderColor: "var(--border)" }}>
         <button
           type="button"
           onClick={() => onCreateRequirement(selectedProjectId)}
-          className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
-          style={{ borderColor: "var(--border-strong)" }}
+          className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-medium text-ink-secondary hover:text-ink hover:bg-[var(--surface-high)] transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" /> 新建主需求
         </button>

@@ -216,7 +216,7 @@ export function CommandPalette({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         hideCloseButton
-        className="top-[14vh] translate-y-0 w-[min(92vw,576px)] max-w-xl p-0 surface-elevated data-[state=open]:animate-[prism-pop-in_150ms_cubic-bezier(0.16,1,0.3,1)]"
+        className="top-[14vh] translate-y-0 w-[min(92vw,576px)] max-w-xl p-0 bg-[var(--bg-surface)] data-[state=open]:animate-[prism-dialog-in_150ms_cubic-bezier(0.16,1,0.3,1)]"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           inputRef.current?.focus();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -19,8 +19,8 @@ interface TutorialWalkthroughProps {
 }
 
 /**
- * Modern Web Guidance: Persistent non-modal interactive onboarding tour using <dialog popover="manual">
- * Docked inside the bottom whitespace of the Left Requirement Tree Sidebar so it never overlaps canvas controls.
+ * Persistent non-modal interactive onboarding tour docked cleanly in the bottom-left sidebar at z-40
+ * so it ALWAYS sits naturally beneath all Radix Dialogs and Sheets (z-[70]+).
  */
 export function TutorialWalkthrough({
   active,
@@ -29,45 +29,15 @@ export function TutorialWalkthrough({
   onStepChange,
   onExit,
 }: TutorialWalkthroughProps) {
-  const popoverRef = useRef<HTMLDialogElement>(null);
   const [minimized, setMinimized] = useState(false);
   const step = TUTORIAL_STEPS[stepIndex] ?? TUTORIAL_STEPS[0];
   const isLast = stepIndex >= TUTORIAL_STEPS.length - 1;
 
-  useEffect(() => {
-    const el = popoverRef.current;
-    if (!el) return;
-
-    const supportsPopover = typeof el.showPopover === "function";
-    if (active) {
-      if (supportsPopover) {
-        try {
-          if (!el.matches(":popover-open")) el.showPopover();
-        } catch {
-          el.classList.add(":popover-open");
-        }
-      } else {
-        (el as HTMLElement).classList.add(":popover-open");
-      }
-    } else {
-      if (supportsPopover) {
-        try {
-          if (el.matches(":popover-open")) el.hidePopover();
-        } catch {
-          el.classList.remove(":popover-open");
-        }
-      } else {
-        (el as HTMLElement).classList.remove(":popover-open");
-      }
-    }
-  }, [active]);
-
   if (!active) return null;
 
   return (
-    <dialog
-      ref={popoverRef}
-      {...({ popover: "manual" } as Record<string, string>)}
+    <aside
+      role="region"
       data-docked={dockedInSidebar ? "sidebar" : "floating"}
       aria-labelledby="prism-tour-header-label"
       className="prism-tour-popover"
@@ -182,6 +152,6 @@ export function TutorialWalkthrough({
           </div>
         </div>
       )}
-    </dialog>
+    </aside>
   );
 }

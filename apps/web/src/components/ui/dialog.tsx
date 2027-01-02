@@ -63,7 +63,7 @@ export function DialogHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 border-b border-[var(--border)] px-5 py-3.5 pr-11",
+        "shrink-0 flex flex-col gap-1 border-b border-[var(--border)] px-5 py-3.5 pr-11",
         className,
       )}
       {...props}
@@ -78,7 +78,7 @@ export function DialogFooter({
   return (
     <div
       className={cn(
-        "flex items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3",
+        "shrink-0 flex items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3",
         className,
       )}
       {...props}

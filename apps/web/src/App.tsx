@@ -315,8 +315,12 @@ export function App() {
           </div>
         </div>
 
-        {/* Center: Clean Ghost Primary Navigation */}
-        <nav aria-label="主功能导航" className="desktop-no-drag flex items-center gap-1 shrink-0">
+        {/* Center: Stitch M3 Tonal Pill Navigation Tray */}
+        <nav
+          aria-label="主功能导航"
+          className="desktop-no-drag flex items-center gap-0.5 p-1 rounded-full shrink-0 border"
+          style={{ background: "var(--surface-high)", borderColor: "var(--border)" }}
+        >
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -328,9 +332,9 @@ export function App() {
                 aria-label={tab.label}
                 onClick={() => setActiveTab(tab.id)}
                 aria-current={active ? "page" : undefined}
-                className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 hover:text-ink"
+                className="relative inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 hover:text-ink"
                 style={{
-                  color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
+                  color: active ? "var(--on-primary-container)" : "var(--ink-secondary)",
                   fontWeight: active ? 600 : 500,
                 }}
               >
@@ -339,12 +343,12 @@ export function App() {
                     layoutId="prism-top-nav-pill"
                     aria-hidden="true"
                     transition={{ type: "spring", stiffness: 520, damping: 36 }}
-                    className="absolute inset-0 rounded-lg"
-                    style={{ background: "var(--bg-subtle)" }}
+                    className="absolute inset-0 rounded-full shadow-xs"
+                    style={{ background: "var(--bg-surface)" }}
                   />
                 )}
                 <Icon
-                  className="relative z-10 w-3.5 h-3.5 shrink-0 opacity-85"
+                  className="relative z-10 w-3.5 h-3.5 shrink-0 opacity-90"
                   aria-hidden="true"
                   style={{ color: active ? "var(--accent-cobalt)" : "currentColor" }}
                 />
@@ -354,14 +358,18 @@ export function App() {
           })}
         </nav>
 
-        {/* Right: Quiet Ghost Actions (Zero clutter; only show offline notice when disconnected) */}
+        {/* Right: Quiet Tonal Pills (Stitch Variant 1 × 3) */}
         <div className="flex items-center h-full shrink-0">
-          <div className="desktop-no-drag flex items-center gap-1 shrink-0 pr-1">
+          <div className="desktop-no-drag flex items-center gap-1.5 shrink-0 pr-1">
             {tutorialMode ? (
               <button
                 type="button"
                 onClick={exitTutorialMode}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer whitespace-nowrap transition-opacity hover:opacity-85"
+                style={{
+                  background: "var(--warning-container)",
+                  color: "var(--on-warning-container)",
+                }}
                 title="当前处于纯内存示例模式，点击退出返回本地正式库"
               >
                 <span
@@ -374,7 +382,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => enterTutorialMode(0)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
                 title="使用内置示例体验完整流程，不写入本地数据库"
               >
                 <GraduationCap className="w-3.5 h-3.5" aria-hidden="true" />
@@ -384,7 +392,7 @@ export function App() {
 
             {!wsConnected && (
               <span
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-mono text-ink-muted"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-mono text-ink-muted"
                 title="后端实时连接重连中"
               >
                 <WifiOff className="w-3 h-3" aria-hidden="true" />
@@ -398,7 +406,8 @@ export function App() {
                   type="button"
                   onClick={() => setCommandOpen(true)}
                   aria-label="全局搜索与命令 (Ctrl+K)"
-                  className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs text-ink-secondary hover:text-ink border cursor-pointer whitespace-nowrap"
+                  style={{ background: "var(--surface-high)", borderColor: "var(--border)" }}
                 >
                   <Search className="w-3.5 h-3.5" aria-hidden="true" />
                   <kbd className="hidden sm:inline font-mono text-[10px] text-ink-muted">⌘K</kbd>
@@ -604,6 +613,7 @@ export function App() {
                 setSpecModalOpen(true);
               }}
               onSyncBlueprintVerifications={() => handleSyncBlueprintVerifications(currentFeature)}
+              onNavigateToVerify={() => setActiveTab("verify")}
               onDeleteFeature={() => deleteFeature(currentFeature.id)}
               onAttachDemo={(demo) => attachFeatureDemo(currentFeature.id, demo)}
               onUploadVideo={uploadFeatureDemoVideo}

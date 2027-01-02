@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
 import { toast } from "sonner";
 import {
+  CheckCircle2,
+  Code2,
   Download,
   FileCode2,
   FileText,
@@ -12,6 +14,7 @@ import {
   Play,
   Repeat1,
   RotateCcw,
+  ShieldCheck,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -20,7 +23,11 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import type { Feature, StoryboardScene } from "@prism/core";
+import {
+  deriveEngineeringBlueprint,
+  type Feature,
+  type StoryboardScene,
+} from "@prism/core";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import {
   DropdownMenu,
@@ -52,6 +59,9 @@ interface RemotionExplainerPlayerProps {
   feature: Feature;
   onJumpToBlueprintNode?: (nodeId: string) => void;
   onSaveStoryboard?: (storyboard: StoryboardScene[]) => Promise<void>;
+  onOpenAudit?: () => void;
+  onOpenBlueprint?: () => void;
+  onOpenVerify?: () => void;
 }
 
 const SPEED_OPTIONS = [0.75, 1, 1.5, 2] as const;
@@ -77,6 +87,9 @@ export function RemotionExplainerPlayer({
   feature,
   onJumpToBlueprintNode,
   onSaveStoryboard,
+  onOpenAudit,
+  onOpenBlueprint,
+  onOpenVerify,
 }: RemotionExplainerPlayerProps) {
   const playerRef = useRef<PlayerRef>(null);
   const scrubberRef = useRef<HTMLDivElement>(null);
@@ -106,6 +119,10 @@ export function RemotionExplainerPlayer({
   const totalFrames = useMemo(
     () => getExplainerTotalFrames(feature, draftScenes),
     [feature, draftScenes],
+  );
+  const blueprint = useMemo(
+    () => deriveEngineeringBlueprint(feature.spec),
+    [feature.spec],
   );
 
   const activeActIndex = useMemo(() => {
@@ -295,55 +312,51 @@ export function RemotionExplainerPlayer({
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-y-auto px-6 pb-8 pt-1 min-h-0">
-      <div className="max-w-[1080px] w-full mx-auto flex flex-col gap-3">
-        {/* Clean Framed 16:9 Cinema / Paper Keynote Stage */}
-        <div
-          ref={stageFrameRef}
-          className="relative rounded-2xl overflow-hidden border transition-all"
-          style={{
-            background: stageTheme === "paper" ? "#f8fafc" : "#060913",
-            borderColor: recording ? "var(--accent-crimson)" : "var(--border-strong)",
-            boxShadow:
-              stageTheme === "paper"
-                ? "0 18px 44px -22px rgb(15 23 42 / 0.16)"
-                : "0 20px 50px -24px rgb(0 0 0 / 0.28)",
-          }}
-        >
-          {recording && (
-            <div className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold text-white bg-red-600/90 shadow-md pointer-events-none">
-              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-              REC · 录制中
-            </div>
-          )}
+    <div className="flex-1 flex flex-col overflow-y-auto px-6 pb-8 pt-2 min-h-0">
+      <div className="max-w-[1080px] w-full mx-auto flex flex-col gap-5">
+        {/* Stitch Variant 1 (M3 Light) × Variant 3 (Linear Dark) Unified Media Shell */}
+        <div className="prism-media-shell rounded-[24px] p-3.5 sm:p-4 space-y-3.5">
+          {/* Framed 16:9 Cinema / Paper Keynote Stage */}
           <div
-            className="relative w-full aspect-video"
-            style={{ background: stageTheme === "paper" ? "#f8fafc" : "#060913" }}
+            ref={stageFrameRef}
+            className="relative rounded-2xl overflow-hidden border transition-all"
+            style={{
+              background: stageTheme === "paper" ? "#f8fafc" : "#060913",
+              borderColor: recording ? "var(--accent-crimson)" : "var(--border-strong)",
+            }}
           >
-            <Player
-              ref={playerRef}
-              component={FeatureExplainerVideo}
-              inputProps={{
-                feature,
-                stageTheme,
-                storyboardOverride: draftScenes,
-              }}
-              durationInFrames={totalFrames}
-              fps={EXPLAINER_FPS}
-              compositionWidth={EXPLAINER_WIDTH}
-              compositionHeight={EXPLAINER_HEIGHT}
-              playbackRate={recording ? 1 : speed}
-              autoPlay
-              loop={!recording}
-              clickToPlay
-              style={{ width: "100%", height: "100%" }}
-            />
+            {recording && (
+              <div className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold text-white bg-red-600/90 shadow-md pointer-events-none">
+                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                REC · 录制中
+              </div>
+            )}
+            <div
+              className="relative w-full aspect-video"
+              style={{ background: stageTheme === "paper" ? "#f8fafc" : "#060913" }}
+            >
+              <Player
+                ref={playerRef}
+                component={FeatureExplainerVideo}
+                inputProps={{
+                  feature,
+                  stageTheme,
+                  storyboardOverride: draftScenes,
+                }}
+                durationInFrames={totalFrames}
+                fps={EXPLAINER_FPS}
+                compositionWidth={EXPLAINER_WIDTH}
+                compositionHeight={EXPLAINER_HEIGHT}
+                playbackRate={recording ? 1 : speed}
+                autoPlay
+                loop={!recording}
+                clickToPlay
+                style={{ width: "100%", height: "100%" }}
+              />
+            </div>
           </div>
-        </div>
 
-        {/* Calm Theme-Adaptive Single-Row Control Surface (Apple / Google breathing room) */}
-        <div className="px-1 space-y-2.5">
-          {/* Interactive Segmented Progress Track */}
+          {/* Segmented Chapter Scrubber */}
           <div
             ref={scrubberRef}
             onClick={(e) => handleScrub(e.clientX)}
@@ -353,7 +366,7 @@ export function RemotionExplainerPlayer({
             aria-valuemin={0}
             aria-valuemax={totalFrames}
             aria-valuenow={currentFrame}
-            className="flex items-start gap-2 cursor-pointer select-none"
+            className="flex items-start gap-2.5 px-1 cursor-pointer select-none"
           >
             {acts.map((act, idx) => {
               const endFrame = act.startFrame + act.durationInFrames;
@@ -389,8 +402,9 @@ export function RemotionExplainerPlayer({
                   </div>
                   <div
                     className={`text-[11px] truncate transition-colors ${
-                      isHere ? "font-semibold text-ink" : "text-ink-muted group-hover:text-ink-secondary"
+                      isHere ? "font-semibold" : "text-ink-muted group-hover:text-ink-secondary"
                     }`}
+                    style={isHere ? { color: "var(--accent-cobalt)" } : undefined}
                   >
                     {act.code}. {act.title}
                   </div>
@@ -399,17 +413,20 @@ export function RemotionExplainerPlayer({
             })}
           </div>
 
-          {/* Single Quiet Transport Row */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
+          {/* Single Quiet Transport Bar with Vibrant Cobalt Play Capsule */}
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 text-xs px-3 py-2 rounded-2xl border"
+            style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
+          >
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={togglePlay}
                 aria-label={isPlaying ? "暂停" : "播放"}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full font-semibold text-white cursor-pointer transition-opacity hover:opacity-92"
                 style={{
-                  background: "var(--surface-highest)",
-                  color: "var(--ink-primary)",
+                  background: "var(--accent-cobalt)",
+                  boxShadow: "0 6px 18px -6px color-mix(in srgb, var(--accent-cobalt) 65%, transparent)",
                 }}
               >
                 {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -642,6 +659,83 @@ export function RemotionExplainerPlayer({
               </Tooltip>
             </div>
           </div>
+        </div>
+
+        {/* Stitch 3-Column Tonal Bento Engineering Highlights Strip (Inviting Exploration Doors) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <button
+            type="button"
+            onClick={() => onOpenAudit?.()}
+            className="prism-bento-card rounded-2xl p-4 text-left flex items-start gap-3 cursor-pointer group"
+          >
+            <span
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+              style={{
+                background: "var(--primary-container)",
+                color: "var(--on-primary-container)",
+              }}
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs font-semibold text-ink truncate group-hover:text-[var(--accent-cobalt)] transition-colors">
+                核心不变量 · {feature.spec.invariants.length} 条红线
+              </div>
+              <p className="text-[11.5px] text-ink-secondary m-0 line-clamp-2 leading-relaxed">
+                {feature.spec.invariants[0]?.statement || "点击打开体检抽屉补充核心业务不变量与边界"}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenBlueprint?.()}
+            className="prism-bento-card rounded-2xl p-4 text-left flex items-start gap-3 cursor-pointer group"
+          >
+            <span
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+              style={{
+                background: "var(--primary-container)",
+                color: "var(--on-primary-container)",
+              }}
+            >
+              <Code2 className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs font-semibold text-ink font-mono truncate group-hover:text-[var(--accent-cobalt)] transition-colors">
+                {feature.spec.trigger.entryPoint}
+              </div>
+              <p className="text-[11.5px] text-ink-secondary m-0 line-clamp-2 leading-relaxed">
+                {blueprint.apiContracts.length + blueprint.storageContracts.length > 0
+                  ? `含 ${blueprint.apiContracts.length} 个接口契约、${blueprint.storageContracts.length} 项存储规范与数据血缘`
+                  : `${feature.spec.constraints.length} 项约束卡点 · ${feature.spec.downstream.length} 处下游落点`}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenVerify?.()}
+            className="prism-bento-card rounded-2xl p-4 text-left flex items-start gap-3 cursor-pointer group"
+          >
+            <span
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+              style={{
+                background: "var(--success-container)",
+                color: "var(--on-success-container)",
+              }}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs font-semibold text-ink truncate group-hover:text-[var(--accent-emerald)] transition-colors">
+                可执行验收 · {blueprint.scenarios.length} 个场景就绪
+              </div>
+              <p className="text-[11.5px] text-ink-secondary m-0 line-clamp-2 leading-relaxed">
+                覆盖主流程与异常兜底 Given/When/Then 断言，点击前往同步验证点与 Agent 证据槽
+              </p>
+            </div>
+          </button>
         </div>
       </div>
 
