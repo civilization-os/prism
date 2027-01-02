@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   BookMarked,
   CheckCircle2,
@@ -15,6 +15,12 @@ import {
 } from "lucide-react";
 import type { Feature } from "@prism/core";
 import type { AppTab } from "../../stores/usePrismStore";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "../ui/dialog";
 
 interface CommandItem {
   id: string;
@@ -57,6 +63,7 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (open) {
@@ -65,6 +72,11 @@ export function CommandPalette({
       setTimeout(() => inputRef.current?.focus(), 20);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    itemRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex]);
 
   const allItems = useMemo<CommandItem[]>(() => {
     const featureItems: CommandItem[] = features.map((f) => ({
@@ -201,145 +213,133 @@ export function CommandPalette({
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          role="dialog"
-          aria-modal="true"
-          aria-label="全局命令面板"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.14 }}
-          className="fixed inset-0 z-[80] flex items-start justify-center pt-[12vh] px-4"
-          style={{ background: "rgba(6, 8, 12, 0.52)", backdropFilter: "blur(6px)" }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onClose();
-          }}
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        hideCloseButton
+        className="top-[14vh] translate-y-0 w-[min(92vw,576px)] max-w-xl p-0 surface-elevated data-[state=open]:animate-[prism-pop-in_150ms_cubic-bezier(0.16,1,0.3,1)]"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          inputRef.current?.focus();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setActiveIndex((i) => (filtered.length > 0 ? (i + 1) % filtered.length : 0));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActiveIndex((i) =>
+              filtered.length > 0 ? (i - 1 + filtered.length) % filtered.length : 0,
+            );
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            executeItem(filtered[activeIndex]);
+          }
+        }}
+      >
+        <DialogTitle className="visually-hidden">全局命令面板</DialogTitle>
+        <DialogDescription className="visually-hidden">
+          搜索需求编号或名称、切换工作台视图或执行快捷命令
+        </DialogDescription>
+        {/* Search Input Row */}
+        <div
+          className="flex items-center gap-2.5 px-4 py-3 border-b"
+          style={{ borderColor: "var(--border)" }}
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -6 }}
-            transition={{ type: "spring", stiffness: 520, damping: 36, mass: 0.75 }}
-            className="w-full max-w-xl rounded-2xl overflow-hidden surface-elevated"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                onClose();
-              } else if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setActiveIndex((i) => (filtered.length > 0 ? (i + 1) % filtered.length : 0));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setActiveIndex((i) =>
-                  filtered.length > 0 ? (i - 1 + filtered.length) % filtered.length : 0,
-                );
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                executeItem(filtered[activeIndex]);
-              }
-            }}
+          <Search className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索需求编号/名称、切换视图或执行快捷命令…"
+            className="flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted"
+          />
+          <kbd
+            className="px-1.5 py-0.5 rounded text-[10px] font-mono text-ink-muted border"
+            style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
           >
-            {/* Search Input Row */}
-            <div
-              className="flex items-center gap-2.5 px-4 py-3 border-b"
-              style={{ borderColor: "var(--border)" }}
-            >
-              <Search className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-              <input
-                ref={inputRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索需求编号/名称、切换视图或执行快捷命令…"
-                className="flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted"
-              />
-              <kbd
-                className="px-1.5 py-0.5 rounded text-[10px] font-mono text-ink-muted border"
-                style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
-              >
-                ESC
-              </kbd>
-            </div>
+            ESC
+          </kbd>
+        </div>
 
-            {/* Results List with layoutId tracking highlight */}
-            <div className="max-h-[54vh] overflow-y-auto py-2 px-2 space-y-0.5">
-              {filtered.length === 0 ? (
-                <div className="py-10 text-center text-xs text-ink-muted">
-                  没有匹配「{query}」的需求或命令
-                </div>
-              ) : (
-                filtered.map((item, idx) => {
-                  const Icon = item.icon;
-                  const isSelected = idx === activeIndex;
-                  const prevGroup = idx > 0 ? filtered[idx - 1].group : null;
-                  const showGroup = item.group !== prevGroup;
-                  return (
-                    <div key={item.id}>
-                      {showGroup && (
-                        <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-semibold text-ink-muted">
-                          {item.group}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onMouseEnter={() => setActiveIndex(idx)}
-                        onClick={() => executeItem(item)}
-                        className="relative w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left cursor-pointer transition-colors"
+        {/* Results List with layoutId tracking highlight */}
+        <div className="max-h-[54vh] overflow-y-auto py-2 px-2 space-y-0.5">
+          {filtered.length === 0 ? (
+            <div className="py-10 text-center text-xs text-ink-muted">
+              没有匹配「{query}」的需求或命令
+            </div>
+          ) : (
+            filtered.map((item, idx) => {
+              const Icon = item.icon;
+              const isSelected = idx === activeIndex;
+              const prevGroup = idx > 0 ? filtered[idx - 1].group : null;
+              const showGroup = item.group !== prevGroup;
+              return (
+                <div key={item.id}>
+                  {showGroup && (
+                    <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-semibold text-ink-muted">
+                      {item.group}
+                    </div>
+                  )}
+                  <button
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => executeItem(item)}
+                    className="relative w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left cursor-pointer transition-colors"
+                    style={{
+                      color: isSelected ? "var(--on-primary-container)" : "var(--ink-primary)",
+                    }}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="cmd-palette-highlight"
+                        aria-hidden="true"
+                        transition={{ type: "spring", stiffness: 560, damping: 38 }}
+                        className="absolute inset-0 rounded-lg"
+                        style={{ background: "var(--primary-container)" }}
+                      />
+                    )}
+                    <div className="relative z-10 flex items-center gap-2.5 min-w-0">
+                      <Icon
+                        className="w-4 h-4 shrink-0"
+                        aria-hidden="true"
                         style={{
-                          color: isSelected ? "var(--on-primary-container)" : "var(--ink-primary)",
+                          color: isSelected
+                            ? "var(--on-primary-container)"
+                            : item.accent ?? "var(--ink-secondary)",
+                        }}
+                      />
+                      <span className="text-xs font-medium truncate">{item.label}</span>
+                    </div>
+                    {item.hint && (
+                      <span
+                        className="relative z-10 text-[11px] font-mono truncate max-w-[200px] shrink-0 opacity-75"
+                        style={{
+                          color: isSelected ? "var(--on-primary-container)" : "var(--ink-muted)",
                         }}
                       >
-                        {isSelected && (
-                          <motion.span
-                            layoutId="cmd-palette-highlight"
-                            aria-hidden="true"
-                            transition={{ type: "spring", stiffness: 560, damping: 38 }}
-                            className="absolute inset-0 rounded-lg"
-                            style={{ background: "var(--primary-container)" }}
-                          />
-                        )}
-                        <div className="relative z-10 flex items-center gap-2.5 min-w-0">
-                          <Icon
-                            className="w-4 h-4 shrink-0"
-                            aria-hidden="true"
-                            style={{
-                              color: isSelected
-                                ? "var(--on-primary-container)"
-                                : item.accent ?? "var(--ink-secondary)",
-                            }}
-                          />
-                          <span className="text-xs font-medium truncate">{item.label}</span>
-                        </div>
-                        {item.hint && (
-                          <span
-                            className="relative z-10 text-[11px] font-mono truncate max-w-[200px] shrink-0 opacity-75"
-                            style={{
-                              color: isSelected ? "var(--on-primary-container)" : "var(--ink-muted)",
-                            }}
-                          >
-                            {item.hint}
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                        {item.hint}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
 
-            {/* Footer Key Hints */}
-            <div
-              className="px-4 py-2 border-t flex items-center justify-between text-[10.5px] font-mono text-ink-muted"
-              style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
-            >
-              <span>↑/↓ 选择 · Enter 确认</span>
-              <span>Prism Command Palette</span>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        {/* Footer Key Hints */}
+        <div
+          className="px-4 py-2 border-t flex items-center justify-between text-[10.5px] font-mono text-ink-muted"
+          style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+        >
+          <span>↑/↓ 选择 · Enter 确认</span>
+          <span>Prism Command Palette</span>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

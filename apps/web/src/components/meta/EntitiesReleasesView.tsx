@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   BookMarked,
-  CheckCircle2,
+  Check,
+  Copy,
   Eye,
   Lock,
   Plus,
   Snowflake,
   Tag,
   Trash2,
-  X,
 } from "lucide-react";
 import type {
   Entity,
@@ -21,6 +22,16 @@ import type {
   UpsertReleaseInput,
 } from "@prism/core";
 import { PrismSelect } from "../common/PrismSelect";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
+import { Input } from "../ui/input";
 
 interface EntitiesReleasesViewProps {
   entities: Entity[];
@@ -51,17 +62,7 @@ export function EntitiesReleasesView({
   const [relDate, setRelDate] = useState("");
   const [confirmForceFreezeId, setConfirmForceFreezeId] = useState<string | null>(null);
   const [snapshotRelease, setSnapshotRelease] = useState<Release | null>(null);
-  const snapshotDialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = snapshotDialogRef.current;
-    if (!dialog) return;
-    if (snapshotRelease) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [snapshotRelease]);
+  const [copiedSnapshot, setCopiedSnapshot] = useState(false);
 
   const gateMap = new Map(releaseGates.map((g) => [g.release.id, g]));
 
@@ -94,26 +95,25 @@ export function EntitiesReleasesView({
                   { value: "table", label: "table" },
                 ]}
               />
-              <input
+              <Input
                 type="text"
                 value={entName}
                 onChange={(e) => setEntName(e.target.value)}
                 aria-label="实体名称"
                 placeholder="实体名，如 coupon-api"
-                className="col-span-4 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono"
-                style={{ borderColor: "var(--border-strong)" }}
+                className="col-span-4 font-mono"
               />
-              <input
+              <Input
                 type="text"
                 value={entNote}
                 onChange={(e) => setEntNote(e.target.value)}
                 aria-label="实体地址或仓库路径"
                 placeholder="URL / 仓库路径"
-                className="col-span-3 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-                style={{ borderColor: "var(--border-strong)" }}
+                className="col-span-3"
               />
-              <button
+              <Button
                 type="button"
+                className="col-span-2"
                 onClick={async () => {
                   if (!entName.trim()) return;
                   await onUpsertEntity({
@@ -124,11 +124,9 @@ export function EntitiesReleasesView({
                   setEntName("");
                   setEntNote("");
                 }}
-                className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg text-white font-semibold cursor-pointer"
-                style={{ background: "var(--accent-cobalt)" }}
               >
                 <Plus className="w-3.5 h-3.5" /> 添加
-              </button>
+              </Button>
             </div>
 
             <div className="divide-y rounded-xl border" style={{ borderColor: "var(--border)" }}>
@@ -185,25 +183,24 @@ export function EntitiesReleasesView({
             </p>
 
             <div className="grid grid-cols-12 gap-2 text-xs">
-              <input
+              <Input
                 type="text"
                 value={relVersion}
                 onChange={(e) => setRelVersion(e.target.value)}
                 aria-label="发布版本号"
                 placeholder="版本号，如 v1.4.0"
-                className="col-span-5 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono"
-                style={{ borderColor: "var(--border-strong)" }}
+                className="col-span-5 font-mono"
               />
-              <input
+              <Input
                 type="date"
                 value={relDate}
                 onChange={(e) => setRelDate(e.target.value)}
                 aria-label="目标发版日期"
-                className="col-span-4 px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono"
-                style={{ borderColor: "var(--border-strong)" }}
+                className="col-span-4 font-mono"
               />
-              <button
+              <Button
                 type="button"
+                className="col-span-3 bg-[var(--accent-emerald)] hover:opacity-90"
                 onClick={async () => {
                   if (!relVersion.trim()) return;
                   await onUpsertRelease({
@@ -214,11 +211,9 @@ export function EntitiesReleasesView({
                   setRelVersion("");
                   setRelDate("");
                 }}
-                className="col-span-3 inline-flex items-center justify-center gap-1 rounded-lg text-white font-semibold cursor-pointer"
-                style={{ background: "var(--accent-emerald)" }}
               >
                 <Plus className="w-3.5 h-3.5" /> 新建版本
-              </button>
+              </Button>
             </div>
 
             <div className="space-y-3">
@@ -244,23 +239,17 @@ export function EntitiesReleasesView({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-bold text-sm text-ink">{rel.version}</span>
-                          <span
-                            className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full"
-                            style={{
-                              background: isFrozen
-                                ? "color-mix(in srgb, var(--accent-cobalt) 14%, transparent)"
+                          <Badge
+                            variant={
+                              isFrozen
+                                ? "primary"
                                 : gate?.gateReady
-                                  ? "color-mix(in srgb, var(--accent-emerald) 14%, transparent)"
-                                  : "color-mix(in srgb, var(--accent-amber) 14%, transparent)",
-                              color: isFrozen
-                                ? "var(--accent-cobalt)"
-                                : gate?.gateReady
-                                  ? "var(--accent-emerald)"
-                                  : "var(--accent-amber)",
-                            }}
+                                  ? "success"
+                                  : "warning"
+                            }
                           >
                             {isFrozen ? "已封板冻结" : gate?.gateReady ? "门禁绿灯 · 可封板" : "门禁未就绪"}
-                          </span>
+                          </Badge>
                         </div>
                         <div className="flex items-center gap-1.5">
                           {isFrozen && rel.frozenSnapshot && (
@@ -406,44 +395,54 @@ export function EntitiesReleasesView({
         </div>
       </div>
 
-      {/* Frozen Snapshot Audit Dialog */}
-      <dialog
-        ref={snapshotDialogRef}
-        className="prism-modal"
-        aria-labelledby="frozen-snapshot-title"
-        onCancel={(e) => {
-          e.preventDefault();
-          setSnapshotRelease(null);
+      {/* Frozen Snapshot Audit Dialog (Radix Dialog) */}
+      <Dialog
+        open={Boolean(snapshotRelease)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setSnapshotRelease(null);
+            setCopiedSnapshot(false);
+          }
         }}
       >
-        <div
-          className="flex items-center justify-between px-5 py-3.5 border-b"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <div className="flex items-center gap-2">
-            <Snowflake className="w-4 h-4" style={{ color: "var(--accent-cobalt)" }} />
-            <h1 id="frozen-snapshot-title" className="text-sm font-semibold m-0 text-ink">
-              版本封板快照审计 · {snapshotRelease?.version}
-            </h1>
+        <DialogContent className="w-[min(92vw,720px)] max-w-[720px]">
+          <DialogHeader>
+            <div className="flex items-center justify-between gap-2 pr-2">
+              <DialogTitle className="flex items-center gap-2">
+                <Snowflake className="w-4 h-4" style={{ color: "var(--accent-cobalt)" }} />
+                <span>版本封板快照审计 · {snapshotRelease?.version}</span>
+              </DialogTitle>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const text = JSON.stringify(snapshotRelease?.frozenSnapshot ?? {}, null, 2);
+                  void navigator.clipboard.writeText(text).then(() => {
+                    setCopiedSnapshot(true);
+                    toast.success("已复制版本冻结快照 JSON");
+                    setTimeout(() => setCopiedSnapshot(false), 1800);
+                  });
+                }}
+              >
+                {copiedSnapshot ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedSnapshot ? "已复制" : "复制 JSON"}
+              </Button>
+            </div>
+            <DialogDescription>
+              不可变封板快照包含该版本冻结时的需求、任务与验证通过记录。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="p-5 overflow-y-auto flex-1">
+            <pre
+              className="rounded-xl p-3.5 font-mono text-[11px] overflow-x-auto m-0 text-ink-secondary leading-relaxed"
+              style={{ background: "var(--bg-canvas)", border: "1px solid var(--border)" }}
+            >
+              {JSON.stringify(snapshotRelease?.frozenSnapshot ?? {}, null, 2)}
+            </pre>
           </div>
-          <button
-            type="button"
-            onClick={() => setSnapshotRelease(null)}
-            aria-label="关闭快照查看器"
-            className="p-1 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-secondary cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="p-5 overflow-y-auto flex-1">
-          <pre
-            className="rounded-xl p-3.5 font-mono text-[11px] overflow-x-auto m-0 text-ink-secondary leading-relaxed"
-            style={{ background: "var(--bg-canvas)", border: "1px solid var(--border)" }}
-          >
-            {JSON.stringify(snapshotRelease?.frozenSnapshot ?? {}, null, 2)}
-          </pre>
-        </div>
-      </dialog>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

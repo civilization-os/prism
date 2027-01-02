@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  auditSpecCompleteness,
   computeSchedule,
+  deriveVerificationsFromBlueprint,
   projectState,
   workHoursToTimestamp,
   type FeatureSpec,
@@ -257,5 +259,39 @@ describe("projectState (Event Sourcing Time-lapse Projector)", () => {
     expect(frame2.nodeProgress.n1).toBe("done");
     expect(frame2.nodeProgress.n2).toBe("in_progress");
     expect(frame2.metrics.doneTasks).toBe(1);
+  });
+
+  it("audits spec completeness and derives Given/When/Then verification templates", () => {
+    const bareSpec: FeatureSpec = {
+      version: "1.0",
+      summary: "简略",
+      trigger: {
+        actor: "Web",
+        kind: "api",
+        entryPoint: "POST /api/v1/demo",
+        initialPayload: {},
+        description: "",
+      },
+      dataEntities: [],
+      nodes: [{ id: "n1", label: "唯一节点", nodeType: "service", summary: "", payloadSnapshot: {}, payloadDiff: [] }],
+      edges: [],
+      constraints: [],
+      downstream: [],
+      invariants: [],
+      outOfScope: [],
+      openQuestions: [
+        { id: "q1", question: "超时时间是 15 分钟还是 30 分钟？", owner: "PM", status: "open" },
+      ],
+      playbackSteps: [],
+    };
+
+    const report = auditSpecCompleteness(bareSpec);
+    expect(report.score).toBeLessThan(60);
+    expect(report.grade).toBe("incomplete");
+    expect(report.openQuestionCount).toBe(1);
+
+    const templates = deriveVerificationsFromBlueprint(bareSpec);
+    expect(templates.length).toBeGreaterThanOrEqual(1);
+    expect(templates[0].expectation).toContain("When: POST /api/v1/demo");
   });
 });

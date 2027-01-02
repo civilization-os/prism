@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Bot,
   CheckCircle2,
@@ -10,6 +9,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Plus,
+  Sparkles,
   Terminal,
   XCircle,
   AlertTriangle,
@@ -24,6 +24,15 @@ import type {
 } from "@prism/core";
 
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
+import { PrismSelect } from "../common/PrismSelect";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "../ui/resizable";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 interface VerificationPanelProps {
   feature: Feature;
@@ -38,6 +47,7 @@ interface VerificationPanelProps {
   onUpdateTaskStatus: (task: Task, status: Task["status"]) => Promise<void>;
   onDeleteTask: (taskId: string) => Promise<void>;
   onJumpToFlowNode: (nodeId: string) => void;
+  onSyncFromBlueprint?: () => Promise<void>;
 }
 
 const STATUS_BADGE: Record<
@@ -60,6 +70,7 @@ export function VerificationPanel({
   onUpdateTaskStatus,
   onDeleteTask,
   onJumpToFlowNode,
+  onSyncFromBlueprint,
 }: VerificationPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(verifications[0]?.id ?? null);
   const [drawerOpen, setDrawerOpen] = useState(() =>
@@ -71,6 +82,7 @@ export function VerificationPanel({
   const [newTaskId, setNewTaskId] = useState<string>("");
   const [newEnv, setNewEnv] = useState("staging");
   const [reporting, setReporting] = useState(false);
+  const [syncingBlueprint, setSyncingBlueprint] = useState(false);
 
   const selected =
     verifications.find((v) => v.id === selectedId) ?? verifications[0] ?? null;
@@ -95,8 +107,9 @@ export function VerificationPanel({
 
   return (
     <div className="relative flex-1 flex min-h-0 overflow-hidden surface-canvas">
-      {/* Left: Tasks & Verification List */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-6 min-w-0">
+      {(() => {
+        const leftPane = (
+          <div className="h-full w-full overflow-y-auto p-5 space-y-6 min-w-0">
         {/* Summary KPI header */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="surface-card rounded-xl p-3.5 min-w-0">
@@ -139,52 +152,74 @@ export function VerificationPanel({
             <h2 className="text-sm font-semibold m-0 text-ink">
               业务验证点与 Agent 证据槽 ({verifications.length})
             </h2>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              {onSyncFromBlueprint && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={syncingBlueprint}
+                      onClick={async () => {
+                        setSyncingBlueprint(true);
+                        try {
+                          await onSyncFromBlueprint();
+                        } finally {
+                          setSyncingBlueprint(false);
+                        }
+                      }}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+                      <span>{syncingBlueprint ? "同步中…" : "从蓝图场景同步"}</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>把工程蓝图中的所有场景（Given/When/Then）一键转为验证点</TooltipContent>
+                </Tooltip>
+              )}
+              <Button
                 type="button"
                 onClick={() => setShowAddForm((s) => !s)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                style={{ background: "var(--accent-cobalt)" }}
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" /> 新增验证点
-              </button>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen((v) => !v)}
-                aria-label={drawerOpen ? "收起 Agent 证据抽屉" : "展开 Agent 证据抽屉"}
-                title={drawerOpen ? "收起 Agent 证据抽屉" : "展开 Agent 证据抽屉"}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer whitespace-nowrap"
-                style={{ borderColor: "var(--border-strong)" }}
-              >
-                {drawerOpen ? (
-                  <PanelRightClose className="w-3.5 h-3.5" />
-                ) : (
-                  <PanelRightOpen className="w-3.5 h-3.5" />
-                )}
-                <span>证据抽屉</span>
-              </button>
+              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDrawerOpen((v) => !v)}
+                    aria-label={drawerOpen ? "收起 Agent 证据抽屉" : "展开 Agent 证据抽屉"}
+                  >
+                    {drawerOpen ? (
+                      <PanelRightClose className="w-3.5 h-3.5" />
+                    ) : (
+                      <PanelRightOpen className="w-3.5 h-3.5" />
+                    )}
+                    <span>证据抽屉</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{drawerOpen ? "收起右侧 Agent 证据抽屉" : "展开右侧 Agent 证据抽屉"}</TooltipContent>
+              </Tooltip>
             </div>
           </div>
 
           {showAddForm && (
             <div className="surface-card rounded-xl p-4 space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <input
+                <Input
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="验证点标题，如：100并发防超卖验证"
-                  className="sm:col-span-2 px-3 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-                  style={{ borderColor: "var(--border-strong)" }}
+                  className="sm:col-span-2"
                 />
-                <input
+                <Input
                   type="text"
                   list="prism-env-entities"
                   value={newEnv}
                   onChange={(e) => setNewEnv(e.target.value)}
                   placeholder="目标环境 (staging)"
-                  className="px-3 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono"
-                  style={{ borderColor: "var(--border-strong)" }}
+                  className="font-mono"
                 />
                 <datalist id="prism-env-entities">
                   {entities
@@ -203,19 +238,16 @@ export function VerificationPanel({
                 style={{ borderColor: "var(--border-strong)" }}
               />
               <div className="flex items-center justify-between gap-2">
-                <select
+                <PrismSelect
                   value={newTaskId}
-                  onChange={(e) => setNewTaskId(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-                  style={{ borderColor: "var(--border-strong)" }}
-                >
-                  <option value="">关联任务（可选）</option>
-                  {tasks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setNewTaskId}
+                  ariaLabel="关联任务"
+                  className="min-w-[180px]"
+                  options={[
+                    { value: "", label: "关联任务（可选）" },
+                    ...tasks.map((t) => ({ value: t.id, label: t.title })),
+                  ]}
+                />
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -340,20 +372,22 @@ export function VerificationPanel({
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <select
+                      <PrismSelect
                         value={task.status}
-                        aria-label={`修改任务「${task.title}」状态`}
-                        onChange={(e) =>
-                          void onUpdateTaskStatus(task, e.target.value as Task["status"])
+                        ariaLabel={`修改任务「${task.title}」状态`}
+                        onChange={(val) =>
+                          void onUpdateTaskStatus(task, val as Task["status"])
                         }
-                        className="px-2 py-1 rounded-md border bg-[var(--bg-canvas)] text-xs text-ink"
-                        style={{ borderColor: "var(--border-strong)" }}
-                      >
-                        <option value="todo">待开始</option>
-                        <option value="in_progress">进行中</option>
-                        <option value="done">已完成</option>
-                        <option value="blocked">已阻塞</option>
-                      </select>
+                        className="w-28"
+                        triggerClassName="h-7"
+                        align="right"
+                        options={[
+                          { value: "todo", label: "待开始" },
+                          { value: "in_progress", label: "进行中" },
+                          { value: "done", label: "已完成" },
+                          { value: "blocked", label: "已阻塞" },
+                        ]}
+                      />
                       <InlineDeleteButton
                         compact
                         onConfirm={() => onDeleteTask(task.id)}
@@ -368,32 +402,32 @@ export function VerificationPanel({
           </div>
         </section>
       </div>
+        );
 
-      {/* Right: M3 Supporting Pane — Collapsible Agent Evidence Drawer (Spring Slide-over) */}
-      <AnimatePresence initial={false}>
-        {drawerOpen && (
-          <motion.aside
+        const rightDrawer = (
+          <aside
             aria-label="Agent 执行证据抽屉"
-            initial={{ x: 32, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 24, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 460, damping: 38 }}
-            className="absolute xl:static inset-y-0 right-0 z-20 w-[min(92vw,420px)] xl:w-[430px] shrink-0 border-l overflow-y-auto p-4 space-y-4 shadow-2xl xl:shadow-none"
-            style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+            className="h-full w-full overflow-y-auto p-4 space-y-4"
+            style={{ background: "var(--bg-surface)" }}
           >
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-[11.5px] font-semibold tracking-wide text-ink-muted">
-              Agent 执行证据抽屉（1 秒抽查）
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11.5px] font-semibold tracking-wide text-ink-muted">
+                Agent 执行证据抽屉（1 秒抽查）
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    aria-label="关闭证据抽屉"
+                    className="p-1 rounded-md hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    <PanelRightClose className="w-4 h-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>收起证据抽屉</TooltipContent>
+              </Tooltip>
             </div>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              aria-label="关闭证据抽屉"
-              className="p-1 rounded-md hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer"
-            >
-              <PanelRightClose className="w-4 h-4" />
-            </button>
-          </div>
 
         {!selected ? (
           <div className="text-xs text-ink-muted py-12 text-center">
@@ -536,9 +570,25 @@ export function VerificationPanel({
             )}
           </div>
         )}
-          </motion.aside>
-        )}
-      </AnimatePresence>
+          </aside>
+        );
+
+        if (!drawerOpen) {
+          return leftPane;
+        }
+
+        return (
+          <ResizablePanelGroup orientation="horizontal">
+            <ResizablePanel id="verify-list" minSize="40%">
+              {leftPane}
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel id="verify-drawer" defaultSize={410} minSize={280} maxSize={640}>
+              {rightDrawer}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        );
+      })()}
     </div>
   );
 }

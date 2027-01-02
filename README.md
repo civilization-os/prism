@@ -36,16 +36,17 @@ Prism 专注研发团队内部从**需求拆解 → 业务流与动画演示 →
 * 完整建模 **`项目 (PRJ) → 主需求 (REQ) → 拆解子需求 (P0/P1/P2/P3) → 执行任务 (Task) → 验证点 (Verification)`**。
 * 左侧可折叠需求目录支持项目切换、主需求展开/收起、快捷拆解，以及全链路**原地二次确认删除**（主需求删除自动级联清理子需求）；点击主需求进入**拆解看板**，支持一行自然语言快速拆解子需求。
 
-### 2. 业务流：Remotion 16:9 教学视频 · 工程蓝图 · 全景流图
-围绕研发最关心的核心信息组织视图：**16:9 电影级分镜演示、多泳道周边交互、数据血缘、完整接口/存储/MQ 契约与实体状态机**。
-* **教学视频演示（官方 `@remotion/player` + 声明式 Storyboard 积木）**：
-  * 内置 5 种统一视觉规范的高精 Remotion 分镜积木（`surge_conflict`、`gate_filter`、`atomic_pipeline`、`dual_track_recovery`、`outcome_scorecard`），由需求数据驱动 1920×1080 @ 30fps 电影级教学视频，所有需求共享 100% 统一的视觉与弹簧运镜风格。
-  * 支持 5 幕彩色分段进度条秒跳、单幕循环、倍速播放、全屏观看与「查看本幕契约」直达工程蓝图；仍通过右上角 `⋯` 菜单完整兼容外部 Remotion MP4 / URL 挂载（后端提供 `HTTP 206` Range 流式拖动）。
-* **工程蓝图（多泳道交互 & 契约工作台）**：
+### 2. 业务流：Remotion 16:9 教学视频工作室 · 工程蓝图 · 需求体检
+围绕研发最关心的核心信息组织视图：**16:9 电影级分镜演示、多泳道周边交互、数据血缘、完整接口/存储/MQ 契约、实体状态机与 8 维工程就绪度体检**。
+* **Remotion 教学视频工作室（`@remotion/player` + `@remotion/transitions`）**：
+  * 内置 **7 种锁定视觉规范的声明式分镜原语**（`surge_conflict`、`gate_filter`、`atomic_pipeline`、`dual_track_recovery`、`outcome_scorecard`、`state_machine`、`data_lineage`），自动结合 `@remotion/transitions` 弹簧淡入/滑动转场渲染 1920×1080 @ 30fps 教学视频；
+  * 支持 **「暗夜影院 / 浅色幕布（Paper Keynote）」** 一键切换、**Web Audio 克制微音效引擎**（带静音记忆）、**右侧分镜微调抽屉**（实时调整标题/字幕/时长/排序并写回需求）、以及**一键导出**（Chromium 区域裁剪录制 `.webm` 视频、逐幕评审讲解稿 `.md` 与 Remotion 分镜 `.json`）；仍通过右上角 `⋯` 菜单完整兼容外部 MP4 / URL 挂载（后端提供 `HTTP 206` Range 流式拖动）。
+* **工程蓝图与 8 维需求就绪度体检（Spec Audit + ADR）**：
   * 按参与方划分系统泳道（本需求改造 / 上游 / 外部依赖 / 共享基础设施），清晰标示同步调用、同步返回、异步 MQ 事件与异常补偿回滚路径；
-  * 支持多业务场景（首抢成功 / 幂等重放 / 限流 / 售罄 / 落库失败回补）一键切换高亮，右侧可折叠 Supporting Pane 抽屉直查入参数据血缘、API 错误码与前端 UI 映射表、Redis/MySQL/Kafka 存储规范、实体状态机，并支持一键复制完整工程 Spec。
-* **极简工作台与微交互（Google M3 骨架 × Linear 气质）**：
-  * 遵循 [UI_DESIGN_SYSTEM.md](./docs/UI_DESIGN_SYSTEM.md) 五级表面明度阶梯与无噪极简顶栏，支持 `Ctrl/Cmd + K` 全局命令面板、弹簧手风琴需求树与自研 `<PrismSelect>` 下拉控件。
+  * 内置确定性 **8 维需求工程就绪度体检引擎**（入口入参、主链路、约束与错误码、异常回滚、下游落点、不变量与不做边界、多场景验收、待拍板问题清零），点击蓝图顶栏「就绪度 %」徽章展开体检清单，一键「去补全 →」直达完整结构化表单；
+  * 支持 **待拍板问题与架构决策记录（Open Questions & ADR）**，支持**从蓝图场景一键批量派生 Given/When/Then 验证点**，并可一键复制含就绪度评分、ADR 与验收用例的完整工程 Spec。
+* **shadcn/ui × Google M3 极简桌面级工作台**：
+  * 遵循 [UI_DESIGN_SYSTEM.md](./docs/UI_DESIGN_SYSTEM.md) 五级表面明度阶梯，全面采用 **Radix UI Primitives**（`Dialog` / `Sheet` / `Select` / `DropdownMenu` / `Tabs` / `Tooltip`）、**`react-resizable-panels` 可拖拽分栏**（左侧目录、蓝图契约检查器、验证证据抽屉均支持自由拖拽缩放）与 **Sonner 堆叠通知**，全站零原生 `<select>` 与原生模态弹窗；支持 `Ctrl/Cmd + K` 全局命令面板与 Remotion 引擎懒加载分包。
 
 ### 3. 图生任务与契约先行解耦
 * 一键从业务流节点生成 DAG 研发任务，自动继承上下游前置依赖。
@@ -109,7 +110,7 @@ flowchart LR
 | `packages/db` | `@prism/db` | Drizzle ORM Schema、SQLite（`better-sqlite3`）客户端、幂等增量迁移与 Repository 实现 |
 | `packages/mcp` | `@prism/mcp` | 官方 `@modelcontextprotocol/sdk` MCP Server，将 Command 层 1:1 暴露为 29 个标准 Tools（支持 `stdio` 与 Streamable HTTP） |
 | `apps/server` | `@prism/server` | Hono HTTP API、HTTP 206 本地视频流/上传接口、WebSocket 广播中心、Streamable HTTP `/mcp` 挂载、OpenAI 兼容 LLM 适配与 Webhook 分发器 |
-| `apps/web` | `@prism/web` | React 19 + Vite + Tailwind CSS v4 + Zustand + Framer Motion + React Flow/ELK + 定制分段视频播放器前端应用 |
+| `apps/web` | `@prism/web` | React 19 + Vite + Tailwind CSS v4 + shadcn/ui (Radix UI / Resizable / Sonner) + Zustand + Framer Motion + Remotion Player/Transitions + React Flow/ELK 前端应用 |
 | `apps/desktop` | `@prism/desktop` | 无边框现代 Electron 35 桌面壳（托盘常驻、开机自启）与标准 Windows x64 NSIS Modern UI 2 安装程序脚本 |
 
 ---

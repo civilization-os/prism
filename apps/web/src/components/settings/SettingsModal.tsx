@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   Copy,
@@ -11,10 +11,17 @@ import {
   Sun,
   Terminal,
   Wrench,
-  X,
 } from "lucide-react";
 import type { ThemePreference } from "../../stores/usePrismStore";
 import type { PrismDesktopInfo } from "../../types/desktop";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
+import { Button } from "../ui/button";
 
 interface SettingsModalProps {
   open: boolean;
@@ -49,21 +56,13 @@ export function SettingsModal({
   onExitTutorial,
   onClose,
 }: SettingsModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState<"http" | "stdio" | null>(null);
   const [desktopInfo, setDesktopInfo] = useState<PrismDesktopInfo | null>(null);
   const desktop = typeof window !== "undefined" ? window.prismDesktop : undefined;
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open) {
-      if (!dialog.open) dialog.showModal();
-      if (desktop?.isDesktop) {
-        void desktop.getDesktopInfo().then(setDesktopInfo).catch(() => {});
-      }
-    } else if (dialog.open) {
-      dialog.close();
+    if (open && desktop?.isDesktop) {
+      void desktop.getDesktopInfo().then(setDesktopInfo).catch(() => {});
     }
   }, [open, desktop]);
 
@@ -91,32 +90,14 @@ export function SettingsModal({
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="prism-modal"
-      style={{ maxWidth: 580 }}
-      aria-labelledby="settings-modal-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      <div
-        className="flex items-center justify-between px-5 py-3.5 border-b"
-        style={{ borderColor: "var(--border)" }}
-      >
-        <h1 id="settings-modal-title" className="text-base font-semibold m-0 text-ink">
-          系统设置与 MCP 接入
-        </h1>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="关闭设置"
-          className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-secondary cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(92vw,580px)] max-w-[580px]">
+        <DialogHeader>
+          <DialogTitle className="text-base">系统设置与 MCP 接入</DialogTitle>
+          <DialogDescription>
+            外观主题、纯内存示例项目与本地 MCP 服务配置
+          </DialogDescription>
+        </DialogHeader>
 
       <div className="p-5 space-y-5 overflow-y-auto text-xs">
         {/* Desktop App Controls (replaces legacy File / View / Help menus cleanly!) */}
@@ -212,29 +193,27 @@ export function SettingsModal({
             使用内置示例项目体验需求拆解、上下游业务流、约束拦截、排期联动回放与验证记录，<strong>纯内存运行，绝不写入本地 SQLite 数据库</strong>。
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
-            <button
+            <Button
               type="button"
               onClick={() => {
                 onRestartTutorial();
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white cursor-pointer"
-              style={{ backgroundColor: "var(--accent-cobalt)" }}
             >
               <GraduationCap className="w-3.5 h-3.5" />
               {tutorialMode ? "重置示例项目" : "打开示例项目"}
-            </button>
+            </Button>
             {tutorialMode && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={() => {
                   onExitTutorial();
                   onClose();
                 }}
-                className="px-3.5 py-2 rounded-lg text-xs font-medium surface-subtle text-ink-secondary hover:text-ink cursor-pointer"
               >
                 退出教程，回到正式数据库
-              </button>
+              </Button>
             )}
           </div>
         </section>
@@ -322,6 +301,7 @@ export function SettingsModal({
           </div>
         </section>
       </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }

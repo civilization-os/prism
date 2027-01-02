@@ -1,11 +1,28 @@
-import { useEffect, useRef, useState } from "react";
-import { X, Plus, Trash2, Code2, ListChecks, Sparkles, Wand2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Trash2, Code2, ListChecks, Sparkles, Wand2 } from "lucide-react";
+import { PrismSelect } from "../common/PrismSelect";
+import { Badge } from "../ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
+import { Button } from "../ui/button";
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   FeatureSpecSchema,
+  auditSpecCompleteness,
+  type AuditEditorSection,
+  type ConstraintKind,
+  type DownstreamTarget,
   type Entity,
   type Feature,
   type FeatureSpec,
   type GeneratedSpecResult,
+  type OpenQuestion,
   type Priority,
   type Project,
   type Release,
@@ -23,6 +40,7 @@ interface SpecEditorModalProps {
   open: boolean;
   existingFeature: Feature | null;
   initialContext?: SpecEditorInitialContext | null;
+  initialFormSection?: AuditEditorSection | null;
   projects: Project[];
   parentRequirements: Feature[];
   entities: Entity[];
@@ -163,6 +181,7 @@ export function SpecEditorModal({
   open,
   existingFeature,
   initialContext,
+  initialFormSection,
   projects,
   parentRequirements,
   entities,
@@ -171,7 +190,6 @@ export function SpecEditorModal({
   onGenerateFromNL,
   onSave,
 }: SpecEditorModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<"nl" | "form" | "json">("nl");
   const [nlPrompt, setNlPrompt] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -188,31 +206,36 @@ export function SpecEditorModal({
   const [jsonText, setJsonText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const sectionRefs = useRef<Partial<Record<AuditEditorSection, HTMLDivElement | null>>>({});
+
+  const liveAudit = useMemo(() => auditSpecCompleteness(spec), [spec]);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open) {
-      const initialSpec = existingFeature ? existingFeature.spec : STARTER_SPEC;
-      setMode(existingFeature ? "form" : "nl");
-      setTitle(existingFeature?.title ?? "");
-      setProjectId(existingFeature?.projectId ?? initialContext?.projectId ?? projects[0]?.id ?? "");
-      setParentId(existingFeature?.parentId ?? initialContext?.parentId ?? "");
-      setLevel(existingFeature?.level ?? initialContext?.level ?? "sub_requirement");
-      setPriority(existingFeature?.priority ?? initialContext?.priority ?? "P0");
-      setReqCode(existingFeature?.reqCode ?? "");
-      setReleaseId(existingFeature?.releaseId ?? "");
-      setTag("");
-      setNlPrompt("");
-      setGenEngineBadge(null);
-      setSpec(structuredClone(initialSpec));
-      setJsonText(JSON.stringify(initialSpec, null, 2));
-      setError(null);
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
+    if (!open) return;
+    const initialSpec = existingFeature ? existingFeature.spec : STARTER_SPEC;
+    setMode(initialFormSection ? "form" : existingFeature ? "form" : "nl");
+    setTitle(existingFeature?.title ?? "");
+    setProjectId(existingFeature?.projectId ?? initialContext?.projectId ?? projects[0]?.id ?? "");
+    setParentId(existingFeature?.parentId ?? initialContext?.parentId ?? "");
+    setLevel(existingFeature?.level ?? initialContext?.level ?? "sub_requirement");
+    setPriority(existingFeature?.priority ?? initialContext?.priority ?? "P0");
+    setReqCode(existingFeature?.reqCode ?? "");
+    setReleaseId(existingFeature?.releaseId ?? "");
+    setTag("");
+    setNlPrompt("");
+    setGenEngineBadge(null);
+    setSpec(structuredClone(initialSpec));
+    setJsonText(JSON.stringify(initialSpec, null, 2));
+    setError(null);
+    if (initialFormSection) {
+      window.setTimeout(() => {
+        sectionRefs.current[initialFormSection]?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 90);
     }
-  }, [open, existingFeature, initialContext, projects]);
+  }, [open, existingFeature, initialContext, initialFormSection, projects]);
 
   const switchMode = (nextMode: "nl" | "form" | "json") => {
     setError(null);
@@ -289,94 +312,68 @@ export function SpecEditorModal({
   const serviceAndTableEntities = entities.filter((e) => e.type !== "env");
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="prism-modal"
-      style={{ maxWidth: "min(94vw, 860px)" }}
-      aria-labelledby="spec-editor-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      <div
-        className="flex items-center justify-between px-5 py-3.5 border-b"
-        style={{ borderColor: "var(--border)" }}
-      >
-        <div>
-          <h1 id="spec-editor-title" className="text-base font-semibold m-0 text-ink">
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="w-[min(94vw,860px)] max-w-[860px]">
+        <DialogHeader>
+          <DialogTitle className="text-base">
             {existingFeature
               ? "编辑需求"
               : level === "requirement"
                 ? "新建主需求"
                 : "拆解子需求"}
-          </h1>
-          <p className="text-xs text-ink-muted m-0 mt-0.5">
+          </DialogTitle>
+          <DialogDescription>
             支持自然语言快速生成上下游流程与约束规则，或通过表单与 JSON 精细调整
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="关闭弹窗"
-          className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-secondary cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+          </DialogDescription>
+        </DialogHeader>
 
       <div className="px-5 py-4 overflow-y-auto space-y-4 flex-1">
-        {/* Mode switcher */}
+        {/* Mode switcher (Radix Tabs pill) */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => switchMode("nl")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer"
-              style={{
-                background: mode === "nl" ? "var(--accent-cobalt)" : "var(--bg-subtle)",
-                color: mode === "nl" ? "#fff" : "var(--ink-secondary)",
-              }}
+          <Tabs
+            value={mode}
+            onValueChange={(v) => switchMode(v as "nl" | "form" | "json")}
+          >
+            <TabsList variant="pill" aria-label="需求编辑模式">
+              <TabsTrigger variant="pill" value="nl">
+                <Wand2 className="w-3.5 h-3.5" />
+                自然语言一键生成
+              </TabsTrigger>
+              <TabsTrigger variant="pill" value="form">
+                <ListChecks className="w-3.5 h-3.5" />
+                结构化表单
+              </TabsTrigger>
+              <TabsTrigger variant="pill" value="json">
+                <Code2 className="w-3.5 h-3.5" />
+                6 维 Spec JSON
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <div className="flex items-center gap-2">
+            <Badge
+              variant={
+                liveAudit.grade === "ready"
+                  ? "success"
+                  : liveAudit.grade === "needs_polish"
+                    ? "warning"
+                    : "danger"
+              }
+              className="font-mono"
             >
-              <Wand2 className="w-3.5 h-3.5" />
-              自然语言一键生成
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode("form")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer"
-              style={{
-                background: mode === "form" ? "var(--accent-cobalt)" : "var(--bg-subtle)",
-                color: mode === "form" ? "#fff" : "var(--ink-secondary)",
-              }}
-            >
-              <ListChecks className="w-3.5 h-3.5" />
-              结构化表单
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode("json")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer"
-              style={{
-                background: mode === "json" ? "var(--accent-cobalt)" : "var(--bg-subtle)",
-                color: mode === "json" ? "#fff" : "var(--ink-secondary)",
-              }}
-            >
-              <Code2 className="w-3.5 h-3.5" />
-              6 维 Spec JSON
-            </button>
+              就绪度 {liveAudit.score}% · {liveAudit.gradeLabel}
+            </Badge>
+            {genEngineBadge && (
+              <span
+                className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full"
+                style={{
+                  background: "color-mix(in srgb, var(--accent-emerald) 14%, transparent)",
+                  color: "var(--accent-emerald)",
+                }}
+              >
+                <Sparkles className="w-3 h-3" /> 已由 {genEngineBadge} 生成
+              </span>
+            )}
           </div>
-          {genEngineBadge && (
-            <span
-              className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full"
-              style={{
-                background: "color-mix(in srgb, var(--accent-emerald) 14%, transparent)",
-                color: "var(--accent-emerald)",
-              }}
-            >
-              <Sparkles className="w-3 h-3" /> 已由 {genEngineBadge} 生成
-            </span>
-          )}
         </div>
 
         {/* Hierarchy & Metadata Grid (Project -> Requirement -> P-SubRequirement) */}
@@ -392,32 +389,33 @@ export function SpecEditorModal({
               style={{ borderColor: "var(--border-strong)" }}
             />
           </label>
-          <label className="sm:col-span-3 block">
+          <div className="sm:col-span-3 block">
             <span className="font-medium text-ink-secondary block mb-1">需求层级</span>
-            <select
+            <PrismSelect
               value={level}
-              onChange={(e) => setLevel(e.target.value as RequirementLevel)}
-              className="w-full px-2.5 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              <option value="requirement">主需求 (REQ)</option>
-              <option value="sub_requirement">拆解子需求 (P级)</option>
-            </select>
-          </label>
-          <label className="sm:col-span-2 block">
+              ariaLabel="需求层级"
+              onChange={(val) => setLevel(val as RequirementLevel)}
+              options={[
+                { value: "requirement", label: "主需求 (REQ)" },
+                { value: "sub_requirement", label: "拆解子需求 (P级)" },
+              ]}
+            />
+          </div>
+          <div className="sm:col-span-2 block">
             <span className="font-medium text-ink-secondary block mb-1">优先级</span>
-            <select
+            <PrismSelect
               value={priority}
-              onChange={(e) => setPriority(e.target.value as Priority)}
-              className="w-full px-2 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink font-mono font-bold"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              <option value="P0">P0 核心</option>
-              <option value="P1">P1 重要</option>
-              <option value="P2">P2 常规</option>
-              <option value="P3">P3 优化</option>
-            </select>
-          </label>
+              ariaLabel="优先级"
+              triggerClassName="font-mono font-bold"
+              onChange={(val) => setPriority(val as Priority)}
+              options={[
+                { value: "P0", label: "P0 核心" },
+                { value: "P1", label: "P1 重要" },
+                { value: "P2", label: "P2 常规" },
+                { value: "P3", label: "P3 优化" },
+              ]}
+            />
+          </div>
           <label className="sm:col-span-3 block">
             <span className="font-medium text-ink-secondary block mb-1">编号 (留空自动)</span>
             <input
@@ -430,60 +428,48 @@ export function SpecEditorModal({
             />
           </label>
 
-          <label className="sm:col-span-4 block">
+          <div className="sm:col-span-4 block">
             <span className="font-medium text-ink-secondary block mb-1">归属项目</span>
-            <select
+            <PrismSelect
               value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              className="w-full px-2.5 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              <option value="">不归属项目</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code} · {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              ariaLabel="归属项目"
+              onChange={setProjectId}
+              options={[
+                { value: "", label: "不归属项目" },
+                ...projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })),
+              ]}
+            />
+          </div>
 
           {level === "sub_requirement" && (
-            <label className="sm:col-span-4 block">
+            <div className="sm:col-span-4 block">
               <span className="font-medium text-ink-secondary block mb-1">父级主需求</span>
-              <select
+              <PrismSelect
                 value={parentId}
-                onChange={(e) => setParentId(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-                style={{ borderColor: "var(--border-strong)" }}
-              >
-                <option value="">独立子需求（无父需求）</option>
-                {parentRequirements
-                  .filter((r) => r.id !== existingFeature?.id)
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.reqCode || r.priority} · {r.title}
-                    </option>
-                  ))}
-              </select>
-            </label>
+                ariaLabel="父级主需求"
+                onChange={setParentId}
+                options={[
+                  { value: "", label: "独立子需求（无父需求）" },
+                  ...parentRequirements
+                    .filter((r) => r.id !== existingFeature?.id)
+                    .map((r) => ({ value: r.id, label: `${r.reqCode || r.priority} · ${r.title}` })),
+                ]}
+              />
+            </div>
           )}
 
-          <label className={level === "sub_requirement" ? "sm:col-span-4 block" : "sm:col-span-4 block"}>
+          <div className="sm:col-span-4 block">
             <span className="font-medium text-ink-secondary block mb-1">版本门禁</span>
-            <select
+            <PrismSelect
               value={releaseId}
-              onChange={(e) => setReleaseId(e.target.value)}
-              className="w-full px-2.5 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-              style={{ borderColor: "var(--border-strong)" }}
-            >
-              <option value="">暂不绑定版本</option>
-              {releases.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.version} ({r.status})
-                </option>
-              ))}
-            </select>
-          </label>
+              ariaLabel="版本门禁"
+              onChange={setReleaseId}
+              options={[
+                { value: "", label: "暂不绑定版本" },
+                ...releases.map((r) => ({ value: r.id, label: `${r.version} (${r.status})` })),
+              ]}
+            />
+          </div>
 
           {level === "requirement" && (
             <label className="sm:col-span-4 block">
@@ -557,41 +543,64 @@ export function SpecEditorModal({
               ))}
             </datalist>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl surface-subtle">
+            <div
+              ref={(el) => {
+                sectionRefs.current.trigger = el;
+              }}
+              className="space-y-2.5 p-3 rounded-xl surface-subtle"
+            >
               <label className="block">
-                <span className="font-medium text-ink-secondary block mb-1">1. 上游入口 (API/Event/Cron)</span>
+                <span className="font-medium text-ink-secondary block mb-1">一句话业务目标摘要</span>
                 <input
                   type="text"
-                  value={spec.trigger.entryPoint}
-                  onChange={(e) =>
-                    setSpec({
-                      ...spec,
-                      trigger: { ...spec.trigger, entryPoint: e.target.value },
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink font-mono"
-                  style={{ borderColor: "var(--border-strong)" }}
-                />
-              </label>
-              <label className="block">
-                <span className="font-medium text-ink-secondary block mb-1">发起方 (Actor)</span>
-                <input
-                  type="text"
-                  value={spec.trigger.actor}
-                  onChange={(e) =>
-                    setSpec({
-                      ...spec,
-                      trigger: { ...spec.trigger, actor: e.target.value },
-                    })
-                  }
+                  value={spec.summary}
+                  placeholder="说清这个需求要解决什么核心问题、达成什么业务结果…"
+                  onChange={(e) => setSpec({ ...spec, summary: e.target.value })}
                   className="w-full px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink"
                   style={{ borderColor: "var(--border-strong)" }}
                 />
               </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="font-medium text-ink-secondary block mb-1">1. 上游入口 (API/Event/Cron)</span>
+                  <input
+                    type="text"
+                    value={spec.trigger.entryPoint}
+                    onChange={(e) =>
+                      setSpec({
+                        ...spec,
+                        trigger: { ...spec.trigger, entryPoint: e.target.value },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink font-mono"
+                    style={{ borderColor: "var(--border-strong)" }}
+                  />
+                </label>
+                <label className="block">
+                  <span className="font-medium text-ink-secondary block mb-1">发起方 (Actor)</span>
+                  <input
+                    type="text"
+                    value={spec.trigger.actor}
+                    onChange={(e) =>
+                      setSpec({
+                        ...spec,
+                        trigger: { ...spec.trigger, actor: e.target.value },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink"
+                    style={{ borderColor: "var(--border-strong)" }}
+                  />
+                </label>
+              </div>
             </div>
 
             {/* Clean two-row node editor cards (zero narrow-column clipping!) */}
-            <div className="space-y-2">
+            <div
+              ref={(el) => {
+                sectionRefs.current.nodes = el;
+              }}
+              className="space-y-2"
+            >
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-ink">
                   执行链路节点 ({spec.nodes.length}) · 约束卡点 ({spec.constraints.length})
@@ -645,25 +654,27 @@ export function SpecEditorModal({
                     style={{ borderColor: "var(--border)" }}
                   >
                     <div className="grid grid-cols-12 gap-2 items-center">
-                      <select
+                      <PrismSelect
                         value={node.nodeType}
-                        onChange={(e) => {
+                        ariaLabel="节点类型"
+                        className="col-span-3"
+                        triggerClassName="h-7"
+                        onChange={(val) => {
                           const next = [...spec.nodes];
                           next[idx] = {
                             ...node,
-                            nodeType: e.target.value as FeatureSpec["nodes"][number]["nodeType"],
+                            nodeType: val as FeatureSpec["nodes"][number]["nodeType"],
                           };
                           setSpec({ ...spec, nodes: next });
                         }}
-                        className="col-span-3 px-2 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink"
-                        style={{ borderColor: "var(--border-strong)" }}
-                      >
-                        <option value="trigger">上游触发</option>
-                        <option value="gate">约束安检门</option>
-                        <option value="service">业务服务</option>
-                        <option value="downstream">下游落点</option>
-                        <option value="fallback">异常兜底</option>
-                      </select>
+                        options={[
+                          { value: "trigger", label: "上游触发" },
+                          { value: "gate", label: "约束安检门" },
+                          { value: "service", label: "业务服务" },
+                          { value: "downstream", label: "下游落点" },
+                          { value: "fallback", label: "异常兜底" },
+                        ]}
+                      />
                       <input
                         type="text"
                         value={node.label}
@@ -723,6 +734,460 @@ export function SpecEditorModal({
                 ))}
               </div>
             </div>
+
+            {/* 2. Business Constraints & Error Codes */}
+            <div
+              ref={(el) => {
+                sectionRefs.current.constraints = el;
+              }}
+              className="space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-ink">
+                  2. 业务约束与错误码契约 ({spec.constraints.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSpec({
+                      ...spec,
+                      constraints: [
+                        ...spec.constraints,
+                        {
+                          id: `c_${Date.now()}`,
+                          targetType: "node",
+                          targetId: spec.nodes[0]?.id ?? "n_1",
+                          kind: "validation",
+                          label: "新业务约束",
+                          rule: "明确触发校验的业务规则",
+                          errorCode: "400 INVALID_REQUEST",
+                          fallbackBehavior: "拦截请求并返回明确错误码与提示",
+                        },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md surface-subtle text-ink hover:opacity-80 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> 添加约束
+                </button>
+              </div>
+              {spec.constraints.length === 0 ? (
+                <div className="p-3 rounded-xl border border-dashed text-ink-muted text-center" style={{ borderColor: "var(--border-strong)" }}>
+                  尚未配置权限、幂等、限流、并发锁或校验约束
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {spec.constraints.map((c, idx) => (
+                    <div
+                      key={c.id}
+                      className="p-2.5 rounded-xl border space-y-2 bg-[var(--bg-canvas)]"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      <div className="grid grid-cols-12 gap-2 items-center">
+                        <PrismSelect
+                          value={c.kind}
+                          ariaLabel="约束类型"
+                          className="col-span-3"
+                          triggerClassName="h-7"
+                          onChange={(val) => {
+                            const next = [...spec.constraints];
+                            next[idx] = { ...c, kind: val as ConstraintKind };
+                            setSpec({ ...spec, constraints: next });
+                          }}
+                          options={[
+                            { value: "validation", label: "参数校验" },
+                            { value: "auth", label: "权限鉴权" },
+                            { value: "idempotency", label: "幂等防重" },
+                            { value: "lock", label: "并发锁" },
+                            { value: "rate_limit", label: "限流熔断" },
+                            { value: "sla", label: "性能 SLA" },
+                          ]}
+                        />
+                        <input
+                          type="text"
+                          value={c.label}
+                          placeholder="约束名称"
+                          onChange={(e) => {
+                            const next = [...spec.constraints];
+                            next[idx] = { ...c, label: e.target.value };
+                            setSpec({ ...spec, constraints: next });
+                          }}
+                          className="col-span-5 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink font-medium"
+                          style={{ borderColor: "var(--border-strong)" }}
+                        />
+                        <input
+                          type="text"
+                          value={c.errorCode ?? ""}
+                          placeholder="错误码如 409 SOLD_OUT"
+                          onChange={(e) => {
+                            const next = [...spec.constraints];
+                            next[idx] = { ...c, errorCode: e.target.value || undefined };
+                            setSpec({ ...spec, constraints: next });
+                          }}
+                          className="col-span-3 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink font-mono"
+                          style={{ borderColor: "var(--border-strong)" }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSpec({
+                              ...spec,
+                              constraints: spec.constraints.filter((x) => x.id !== c.id),
+                            })
+                          }
+                          aria-label="删除约束"
+                          className="col-span-1 flex justify-center text-ink-muted hover:text-[var(--accent-crimson)] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={c.rule}
+                          placeholder="校验规则 / 锁粒度 / 阈值..."
+                          onChange={(e) => {
+                            const next = [...spec.constraints];
+                            next[idx] = { ...c, rule: e.target.value };
+                            setSpec({ ...spec, constraints: next });
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink-secondary"
+                          style={{ borderColor: "var(--border)" }}
+                        />
+                        <input
+                          type="text"
+                          value={c.fallbackBehavior ?? ""}
+                          placeholder="触发拦截后的回滚 / 降级 / 前端提示..."
+                          onChange={(e) => {
+                            const next = [...spec.constraints];
+                            next[idx] = { ...c, fallbackBehavior: e.target.value || undefined };
+                            setSpec({ ...spec, constraints: next });
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink-secondary"
+                          style={{ borderColor: "var(--border)" }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Downstream Targets */}
+            <div
+              ref={(el) => {
+                sectionRefs.current.downstream = el;
+              }}
+              className="space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-ink">
+                  3. 下游数据落点与联动 ({spec.downstream.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSpec({
+                      ...spec,
+                      downstream: [
+                        ...spec.downstream,
+                        {
+                          id: `d_${Date.now()}`,
+                          kind: "db_table",
+                          target: "mysql.business_records",
+                          operation: "事务写入记录",
+                        },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md surface-subtle text-ink hover:opacity-80 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> 添加落点
+                </button>
+              </div>
+              {spec.downstream.length > 0 && (
+                <div className="space-y-2">
+                  {spec.downstream.map((d, idx) => (
+                    <div
+                      key={d.id}
+                      className="grid grid-cols-12 gap-2 items-center p-2 rounded-xl border bg-[var(--bg-canvas)]"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      <PrismSelect
+                        value={d.kind}
+                        ariaLabel="落点类型"
+                        className="col-span-3"
+                        triggerClassName="h-7"
+                        onChange={(val) => {
+                          const next = [...spec.downstream];
+                          next[idx] = { ...d, kind: val as DownstreamTarget["kind"] };
+                          setSpec({ ...spec, downstream: next });
+                        }}
+                        options={[
+                          { value: "db_table", label: "数据库表" },
+                          { value: "mq_topic", label: "消息队列" },
+                          { value: "service", label: "下游服务" },
+                          { value: "webhook", label: "Webhook" },
+                          { value: "ui_view", label: "前端界面" },
+                        ]}
+                      />
+                      <input
+                        type="text"
+                        list="prism-entity-refs"
+                        value={d.target}
+                        placeholder="库表 / Topic / 视图名"
+                        onChange={(e) => {
+                          const next = [...spec.downstream];
+                          next[idx] = { ...d, target: e.target.value };
+                          setSpec({ ...spec, downstream: next });
+                        }}
+                        className="col-span-4 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink font-mono"
+                        style={{ borderColor: "var(--border-strong)" }}
+                      />
+                      <input
+                        type="text"
+                        value={d.operation}
+                        placeholder="写入/通知/刷新行为"
+                        onChange={(e) => {
+                          const next = [...spec.downstream];
+                          next[idx] = { ...d, operation: e.target.value };
+                          setSpec({ ...spec, downstream: next });
+                        }}
+                        className="col-span-4 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink-secondary"
+                        style={{ borderColor: "var(--border-strong)" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpec({
+                            ...spec,
+                            downstream: spec.downstream.filter((x) => x.id !== d.id),
+                          })
+                        }
+                        aria-label="删除落点"
+                        className="col-span-1 flex justify-center text-ink-muted hover:text-[var(--accent-crimson)] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 4. Invariants & Out of Scope */}
+            <div
+              ref={(el) => {
+                sectionRefs.current.invariants = el;
+              }}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+            >
+              <div className="space-y-2 p-3 rounded-xl border bg-[var(--bg-canvas)]" style={{ borderColor: "var(--border)" }}>
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-ink">4. 核心不变量 ({spec.invariants.length})</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSpec({
+                        ...spec,
+                        invariants: [
+                          ...spec.invariants,
+                          { id: `inv_${Date.now()}`, statement: "", severity: "must" },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded surface-subtle text-ink cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" /> 添加
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {spec.invariants.map((inv, idx) => (
+                    <div key={inv.id} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={inv.statement}
+                        placeholder="绝不能违反的业务红线..."
+                        onChange={(e) => {
+                          const next = [...spec.invariants];
+                          next[idx] = { ...inv, statement: e.target.value };
+                          setSpec({ ...spec, invariants: next });
+                        }}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink"
+                        style={{ borderColor: "var(--border-strong)" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpec({
+                            ...spec,
+                            invariants: spec.invariants.filter((x) => x.id !== inv.id),
+                          })
+                        }
+                        aria-label="删除不变量"
+                        className="p-1 text-ink-muted hover:text-[var(--accent-crimson)] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 p-3 rounded-xl border bg-[var(--bg-canvas)]" style={{ borderColor: "var(--border)" }}>
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-ink">本期明确不做 ({spec.outOfScope.length})</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSpec({ ...spec, outOfScope: [...spec.outOfScope, ""] })
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded surface-subtle text-ink cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" /> 添加
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {spec.outOfScope.map((item, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={item}
+                        placeholder="本期明确不在范围内的事项..."
+                        onChange={(e) => {
+                          const next = [...spec.outOfScope];
+                          next[idx] = e.target.value;
+                          setSpec({ ...spec, outOfScope: next });
+                        }}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink"
+                        style={{ borderColor: "var(--border-strong)" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpec({
+                            ...spec,
+                            outOfScope: spec.outOfScope.filter((_, i) => i !== idx),
+                          })
+                        }
+                        aria-label="删除不做项"
+                        className="p-1 text-ink-muted hover:text-[var(--accent-crimson)] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 5. Open Questions & Decisions (ADR) */}
+            <div
+              ref={(el) => {
+                sectionRefs.current.questions = el;
+              }}
+              className="space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-ink">
+                  5. 待拍板问题与决策记录 ({(spec.openQuestions ?? []).length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const list = spec.openQuestions ?? [];
+                    const next: OpenQuestion = {
+                      id: `oq_${Date.now()}`,
+                      question: "",
+                      owner: "PM / 后端",
+                      status: "open",
+                    };
+                    setSpec({ ...spec, openQuestions: [...list, next] });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md surface-subtle text-ink hover:opacity-80 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> 记录待决问题
+                </button>
+              </div>
+              {(spec.openQuestions ?? []).length > 0 && (
+                <div className="space-y-2">
+                  {(spec.openQuestions ?? []).map((q, idx) => (
+                    <div
+                      key={q.id}
+                      className="p-2.5 rounded-xl border space-y-2 bg-[var(--bg-canvas)]"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      <div className="grid grid-cols-12 gap-2 items-center">
+                        <PrismSelect
+                          value={q.status}
+                          ariaLabel="问题状态"
+                          className="col-span-3"
+                          triggerClassName="h-7"
+                          onChange={(val) => {
+                            const next = [...(spec.openQuestions ?? [])];
+                            next[idx] = { ...q, status: val as "open" | "resolved" };
+                            setSpec({ ...spec, openQuestions: next });
+                          }}
+                          options={[
+                            { value: "open", label: "待拍板" },
+                            { value: "resolved", label: "已拍板" },
+                          ]}
+                        />
+                        <input
+                          type="text"
+                          value={q.question}
+                          placeholder="存在歧义或待确认的业务/技术问题..."
+                          onChange={(e) => {
+                            const next = [...(spec.openQuestions ?? [])];
+                            next[idx] = { ...q, question: e.target.value };
+                            setSpec({ ...spec, openQuestions: next });
+                          }}
+                          className="col-span-6 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink font-medium"
+                          style={{ borderColor: "var(--border-strong)" }}
+                        />
+                        <input
+                          type="text"
+                          value={q.owner ?? ""}
+                          placeholder="责任人"
+                          onChange={(e) => {
+                            const next = [...(spec.openQuestions ?? [])];
+                            next[idx] = { ...q, owner: e.target.value || undefined };
+                            setSpec({ ...spec, openQuestions: next });
+                          }}
+                          className="col-span-2 px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink-secondary"
+                          style={{ borderColor: "var(--border-strong)" }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSpec({
+                              ...spec,
+                              openQuestions: (spec.openQuestions ?? []).filter((x) => x.id !== q.id),
+                            })
+                          }
+                          aria-label="删除问题"
+                          className="col-span-1 flex justify-center text-ink-muted hover:text-[var(--accent-crimson)] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={q.resolution ?? ""}
+                        placeholder="最终拍板结论与权衡依据（拍板后填写）..."
+                        onChange={(e) => {
+                          const next = [...(spec.openQuestions ?? [])];
+                          next[idx] = { ...q, resolution: e.target.value || undefined };
+                          setSpec({ ...spec, openQuestions: next });
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-md border bg-[var(--bg-surface)] text-ink-secondary"
+                        style={{ borderColor: "var(--border)" }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <textarea
@@ -748,27 +1213,19 @@ export function SpecEditorModal({
         )}
       </div>
 
-      <div
-        className="flex items-center justify-end gap-2 px-5 py-3 border-t"
-        style={{ borderColor: "var(--border)" }}
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-3.5 py-1.5 text-xs font-medium rounded-lg surface-subtle text-ink-secondary hover:text-ink cursor-pointer"
-        >
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={onClose}>
           取消
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           disabled={saving}
           onClick={() => void handleSubmit()}
-          className="px-4 py-1.5 text-xs font-semibold rounded-lg text-white cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: "var(--accent-cobalt)" }}
         >
           {saving ? "保存中..." : "保存需求"}
-        </button>
-      </div>
-    </dialog>
+        </Button>
+      </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

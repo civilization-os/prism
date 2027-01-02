@@ -1225,6 +1225,28 @@ export function createTutorialSandboxData(): {
           subCaptionRecovery: "ACT 04 · 分布式一致性补偿（C1 · HTTP 503 安全重试）",
         },
         {
+          id: "p01_act_lineage",
+          sceneType: "data_lineage",
+          actTitle: "字段级数据血缘：从请求载荷到账本落盘",
+          badgeRight: "POST /api/v1/coupons/claim · SCHEMA",
+          durationInFrames: 175,
+          nodeId: "n_service_issue",
+          sourceTitle: "客户端抢券请求",
+          sourceBadge: "HTTP JSON",
+          transformTitle: "网关鉴权 & Lua 原子编排",
+          transformRule: "JWT 提取 user_id + SHA256 幂等键 + Lua 扣减库存 + Outbox 事件封装",
+          targetTitle: "Redis / MySQL / Kafka",
+          targetBadge: "PERSIST & MQ",
+          mappings: [
+            { sourceField: "Authorization: Bearer", transformOp: "JWT 验签注入内部 UID", targetField: "ledger.user_id", tone: "cobalt" },
+            { sourceField: "X-Idempotency-Key", transformOp: "24h 幂等缓存判重", targetField: "idem:{uid}:{key}", tone: "amber" },
+            { sourceField: "coupon_id: d11_50", transformOp: "Redis Lua 原子 DECR", targetField: "coupon:stock (-1)", tone: "emerald" },
+            { sourceField: "trace_id + grant_no", transformOp: "同事务写入 Outbox", targetField: "kafka:coupon.claimed", tone: "indigo" },
+          ],
+          subtitle: "每一项入参字段都经过明确的鉴权、防重或原子变换，精准对齐底层缓存、数据库与消息契约",
+          subCaption: "ACT 05 · 字段级数据血缘（Data Lineage）",
+        },
+        {
           id: "p01_act_5",
           sceneType: "outcome_scorecard",
           actTitle: "端到端闭环：前端 4 种确定态与压测验收",
@@ -1244,10 +1266,26 @@ export function createTutorialSandboxData(): {
             { label: "重放幂等命中", value: "100%", tone: "indigo" },
           ],
           subtitle: "前后端状态机、边缘限流、Redis 原子锁、数据库唯一索引与失败回补——完整闭环，随时照图开工",
-          subCaption: "ACT 05 · 切至「工程蓝图」可直接复制 API / Redis / MySQL / Kafka 完整契约",
+          subCaption: "ACT 06 · 切至「工程蓝图」可直接复制 API / Redis / MySQL / Kafka 完整契约",
         },
       ],
     },
+    openQuestions: [
+      {
+        id: "oq_p01_1",
+        question: "幂等键缓存 TTL 定 30 秒还是 24 小时？",
+        owner: "后端架构",
+        status: "resolved",
+        resolution: "已拍板：24 小时，覆盖整个大促活动日防重放，同时内存占用可控",
+      },
+      {
+        id: "oq_p01_2",
+        question: "落库超时触发 Redis 回补后，是否自动帮前端静默重试？",
+        owner: "PM / 前端",
+        status: "resolved",
+        resolution: "已拍板：不静默重试，返回 503 并引导用户保留原幂等键手动点重试，避免雪崩",
+      },
+    ],
   };
 
   const projectId = "demo_prj_double11";
@@ -1810,6 +1848,27 @@ export function createTutorialSandboxData(): {
         subCaptionRecovery: "ACT 03 · 超时关单自动回滚（LOCKED → AVAILABLE）",
       },
       {
+        id: "p02_act_sm",
+        sceneType: "state_machine",
+        actTitle: "优惠券核销状态机与终态防重拦截",
+        badgeRight: "UserCoupon · 状态机守卫",
+        durationInFrames: 185,
+        entityName: "UserCoupon (用户优惠券状态机)",
+        states: [
+          { id: "AVAILABLE", label: "可用中", tone: "cobalt" },
+          { id: "LOCKED", label: "下单已锁定", tone: "amber" },
+          { id: "USED", label: "已正式核销", tone: "emerald" },
+        ],
+        transitions: [
+          { from: "AVAILABLE", to: "LOCKED", trigger: "下单 CAS 锁券", guard: "status == AVAILABLE", rejected: false },
+          { from: "LOCKED", to: "USED", trigger: "支付成功回调", guard: "order_id 匹配且幂等", rejected: false },
+          { from: "LOCKED", to: "AVAILABLE", trigger: "15m 超时自动回滚", guard: "order 未支付且持锁", rejected: false },
+          { from: "USED", to: "LOCKED", trigger: "终态重复核销", guard: "终态不可逆 → 409", rejected: true },
+        ],
+        subtitle: "合法状态跃迁受 CAS 与幂等条件保护，任何对 USED 终态的重复锁券都会被状态机守卫直接拦截",
+        subCaption: "ACT 04 · 实体状态机与终态不变量（State Machine）",
+      },
+      {
         id: "p02_act_4",
         sceneType: "outcome_scorecard",
         actTitle: "核销与超时回滚全链路闭环",
@@ -1828,7 +1887,7 @@ export function createTutorialSandboxData(): {
           { label: "回滚通知一致性", value: "100%", tone: "indigo" },
         ],
         subtitle: "从下单锁券、支付核销到超时自动释放，全链路状态机严丝合缝，杜绝双花与死锁",
-        subCaption: "ACT 04 · 切至「工程蓝图」查看泳道交互与接口存储契约",
+        subCaption: "ACT 05 · 切至「工程蓝图」查看泳道交互与接口存储契约",
       },
     ],
   };
@@ -1843,7 +1902,17 @@ export function createTutorialSandboxData(): {
     releaseId: "demo_rel_140",
     title: "下单核销与超时未支付自动回滚",
     status: "in_progress",
-    spec: p0_2Spec,
+    spec: {
+      ...p0_2Spec,
+      openQuestions: [
+        {
+          id: "oq_p02_1",
+          question: "15 分钟超时自动释放是否需要支持按活动维度动态配置？",
+          owner: "PM",
+          status: "open",
+        },
+      ],
+    },
     updatedAt: DEMO_BASELINE + 3 * 24 * 3_600_000,
   };
 

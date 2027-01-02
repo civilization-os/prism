@@ -28,6 +28,9 @@ import {
   type TimelineEvent,
 } from "@prism/core";
 import { AdhocInterruptModal } from "./AdhocInterruptModal";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 interface DominoGanttProps {
   feature: Feature;
@@ -245,62 +248,57 @@ export function DominoGantt({
       >
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Evolution Replay Toggle */}
-          <button
-            type="button"
-            disabled={events.length === 0}
-            onClick={() => {
-              const next = !replayActive;
-              setReplayActive(next);
-              setReplayPlaying(false);
-              if (next) {
-                setDraftOverrides({});
-                setReplayFrame(1);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
-            style={{
-              background: replayActive ? "var(--accent-cobalt)" : "var(--bg-subtle)",
-              color: replayActive ? "#ffffff" : "var(--ink-primary)",
-            }}
-          >
-            <Film className="w-3.5 h-3.5" />
-            {replayActive ? "退出回放" : `变更回放 (${events.length} 步)`}
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant={replayActive ? "default" : "secondary"}
+                disabled={events.length === 0}
+                onClick={() => {
+                  const next = !replayActive;
+                  setReplayActive(next);
+                  setReplayPlaying(false);
+                  if (next) {
+                    setDraftOverrides({});
+                    setReplayFrame(1);
+                  }
+                }}
+              >
+                <Film className="w-3.5 h-3.5" />
+                {replayActive ? "退出回放" : `变更回放 (${events.length} 步)`}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>按时间轴逐步回放需求演进与排期变化</TooltipContent>
+          </Tooltip>
 
           {!replayActive && (
-            <button
-              type="button"
-              onClick={() => setAdhocOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer whitespace-nowrap"
-              style={{
-                backgroundColor: "var(--warning-container)",
-                color: "var(--on-warning-container)",
-                borderColor: "color-mix(in srgb, var(--accent-amber) 45%, transparent)",
-              }}
-            >
-              <Zap className="w-3.5 h-3.5" aria-hidden="true" />+ 插入临时任务
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="warning"
+                  onClick={() => setAdhocOpen(true)}
+                >
+                  <Zap className="w-3.5 h-3.5" aria-hidden="true" />+ 插入临时任务
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>在指定负责人时间轨插入紧急任务并自动推算多米诺延期</TooltipContent>
+            </Tooltip>
           )}
 
           {/* KPI pills */}
           <div className="flex items-center gap-2 text-xs text-ink-secondary tabular-nums">
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md surface-subtle">
+            <Badge variant="default" className="rounded-md py-1 px-2 font-medium">
               <Clock className="w-3.5 h-3.5 text-ink-muted" />
               总工期 <strong className="text-ink font-mono">{activeSchedule.totalDurationHours}h</strong>
-            </span>
-            <span
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md"
-              style={{
-                background: "color-mix(in oklab, var(--accent-crimson) 10%, transparent)",
-                color: "var(--accent-crimson)",
-              }}
-            >
+            </Badge>
+            <Badge variant="danger" className="rounded-md py-1 px-2">
               <Flame className="w-3.5 h-3.5" />
               关键路径 {activeSchedule.criticalPathIds.length} 项
-            </span>
-            <span className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-md surface-subtle">
+            </Badge>
+            <Badge variant="default" className="hidden md:inline-flex rounded-md py-1 px-2 font-medium">
               联调缓冲 +{activeSchedule.integrationBufferHours}h
-            </span>
+            </Badge>
           </div>
         </div>
 
@@ -332,23 +330,23 @@ export function DominoGantt({
                     : "无发版延期影响"}
               </strong>
             </span>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => setDraftOverrides({})}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] surface-subtle text-ink-secondary hover:text-ink cursor-pointer"
             >
               <Undo2 className="w-3 h-3" /> 放弃
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               disabled={committing}
               onClick={() => void handleCommitDraft()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold text-white cursor-pointer"
-              style={{ background: "var(--accent-cobalt)" }}
             >
               <Save className="w-3 h-3" />
               {committing ? "提交中..." : "应用并记入关键帧"}
-            </button>
+            </Button>
           </div>
         )}
       </div>

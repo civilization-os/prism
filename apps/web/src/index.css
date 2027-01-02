@@ -596,3 +596,46 @@ dialog.prism-tour-popover:is(:popover-open, .\:popover-open) {
 .desktop-no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* Radix / shadcn/ui subtle pop-in & dialog animations */
+@keyframes prism-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes prism-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes prism-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px)) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes prism-pop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes prism-dialog-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}

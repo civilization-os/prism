@@ -13,6 +13,9 @@ import {
 import type { Feature, Priority, Project } from "@prism/core";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
 import { PrismSelect } from "../common/PrismSelect";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 
 interface RequirementBreakdownViewProps {
   project: Project | null;
@@ -102,22 +105,19 @@ export function RequirementBreakdownView({
             </div>
 
             <div className="flex items-center gap-2 shrink-0 flex-wrap">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={onOpenRequirementStudio}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
-                style={{ borderColor: "var(--border-strong)" }}
               >
                 <Workflow className="w-3.5 h-3.5" /> 查看业务流
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={onOpenManualSubModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
-                style={{ background: "var(--accent-cobalt)" }}
               >
                 <Plus className="w-3.5 h-3.5" /> 新建子需求
-              </button>
+              </Button>
               <InlineDeleteButton
                 onConfirm={() => onDeleteFeature(requirement.id)}
                 ariaLabel={`删除主需求「${requirement.title}」`}
@@ -183,7 +183,7 @@ export function RequirementBreakdownView({
                 { value: "P3", label: "P3 优化" },
               ]}
             />
-            <input
+            <Input
               type="text"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -192,19 +192,17 @@ export function RequirementBreakdownView({
               }}
               placeholder="描述子需求，如：用户取消订单时加锁校验优惠券状态，自动回滚库存并发送 MQ 通知..."
               aria-label="子需求自然语言描述"
-              className="flex-1 min-w-0 px-3 py-2 rounded-lg border bg-[var(--bg-surface)] text-xs text-ink focus:border-[var(--accent-cobalt)]"
-              style={{ borderColor: "var(--border-strong)" }}
+              className="flex-1 min-w-0 bg-[var(--bg-surface)]"
             />
-            <button
+            <Button
               type="button"
               disabled={generating || prompt.trim().length < 4}
               onClick={() => void handleQuickAdd()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-45 shrink-0"
-              style={{ background: "var(--accent-cobalt)" }}
+              className="shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
               {generating ? "拆解中..." : "一键拆解"}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -244,15 +242,20 @@ export function RequirementBreakdownView({
                         onClick={() => onSelectSubRequirement(sub.id)}
                         className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                       >
-                        <span
-                          className="font-mono text-[11px] font-bold px-2 py-0.5 rounded shrink-0"
-                          style={{
-                            background: `color-mix(in oklab, ${pColor} 14%, transparent)`,
-                            color: pColor,
-                          }}
+                        <Badge
+                          variant={
+                            sub.priority === "P0"
+                              ? "danger"
+                              : sub.priority === "P1"
+                                ? "warning"
+                                : sub.priority === "P2"
+                                  ? "primary"
+                                  : "default"
+                          }
+                          className="font-mono rounded px-2"
                         >
                           {sub.reqCode || sub.priority}
-                        </span>
+                        </Badge>
                         <span className="text-sm font-semibold text-ink truncate">
                           {sub.title}
                         </span>

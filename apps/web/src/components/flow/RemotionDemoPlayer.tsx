@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Clapperboard,
@@ -20,10 +20,16 @@ import {
   VolumeX,
   Workflow,
 } from "lucide-react";
-import type { DemoChapter, DemoChapterKind, Feature, FeatureDemo } from "@prism/core";
+import type { DemoChapter, DemoChapterKind, Feature, FeatureDemo, StoryboardScene } from "@prism/core";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
+import { PrismSelect } from "../common/PrismSelect";
 import { InteractiveScenarioStage } from "./InteractiveScenarioStage";
-import { RemotionExplainerPlayer } from "../remotion/RemotionExplainerPlayer";
+
+const RemotionExplainerPlayer = lazy(() =>
+  import("../remotion/RemotionExplainerPlayer").then((m) => ({
+    default: m.RemotionExplainerPlayer,
+  })),
+);
 
 interface RemotionDemoPlayerProps {
   feature: Feature;
@@ -32,6 +38,7 @@ interface RemotionDemoPlayerProps {
   onAttachDemo: (demo: FeatureDemo | null) => Promise<void>;
   onUploadVideo: (file: File) => Promise<{ sourceUrl: string; fileName: string }>;
   onJumpToFlowNode: (nodeId: string) => void;
+  onSaveStoryboard?: (storyboard: StoryboardScene[]) => Promise<void>;
 }
 
 const CHAPTER_KIND_META: Record<
@@ -386,6 +393,7 @@ export function RemotionDemoPlayer({
   onAttachDemo,
   onUploadVideo,
   onJumpToFlowNode,
+  onSaveStoryboard,
 }: RemotionDemoPlayerProps) {
   const demo = feature.spec.demo;
   const isSynthetic = Boolean(demo?.sourceUrl.startsWith("prism://"));
@@ -682,10 +690,21 @@ export function RemotionDemoPlayer({
         onJumpToBlueprintNode={onJumpToFlowNode}
       />
     ) : (
-      <RemotionExplainerPlayer
-        feature={feature}
-        onJumpToBlueprintNode={onJumpToFlowNode}
-      />
+      <Suspense
+        fallback={
+          <div className="flex-1 flex items-center justify-center p-8">
+            <div className="max-w-[1080px] w-full aspect-video rounded-2xl border border-[var(--border)] surface-subtle animate-pulse flex items-center justify-center text-xs text-ink-muted font-mono">
+              正在加载 Remotion 渲染引擎…
+            </div>
+          </div>
+        }
+      >
+        <RemotionExplainerPlayer
+          feature={feature}
+          onJumpToBlueprintNode={onJumpToFlowNode}
+          onSaveStoryboard={onSaveStoryboard}
+        />
+      </Suspense>
     );
   }
 
@@ -739,18 +758,18 @@ export function RemotionDemoPlayer({
           {/* Source & Upload Card */}
           <div className="surface-card rounded-xl p-4 space-y-3.5 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <label className="sm:col-span-3 block">
+              <div className="sm:col-span-3 block">
                 <span className="font-medium text-ink-secondary block mb-1">接入类型</span>
-                <select
+                <PrismSelect
                   value={draftKind}
-                  onChange={(e) => setDraftKind(e.target.value as "video" | "remotion_url")}
-                  className="w-full px-2.5 py-2 rounded-lg border bg-[var(--bg-canvas)] text-ink"
-                  style={{ borderColor: "var(--border-strong)" }}
-                >
-                  <option value="video">视频文件 (.mp4 / .webm)</option>
-                  <option value="remotion_url">Remotion 预览页 URL</option>
-                </select>
-              </label>
+                  ariaLabel="接入类型"
+                  onChange={(val) => setDraftKind(val as "video" | "remotion_url")}
+                  options={[
+                    { value: "video", label: "视频文件 (.mp4 / .webm)" },
+                    { value: "remotion_url", label: "Remotion 预览页 URL" },
+                  ]}
+                />
+              </div>
 
               <label className="sm:col-span-6 block">
                 <span className="font-medium text-ink-secondary block mb-1">演示标题</span>
@@ -909,25 +928,23 @@ export function RemotionDemoPlayer({
                         className="col-span-2 px-2 py-1 rounded border bg-[var(--bg-surface)] text-ink font-mono"
                         style={{ borderColor: "var(--border-strong)" }}
                       />
-                      <select
+                      <PrismSelect
                         value={ch.kind}
-                        aria-label="分段类型"
-                        onChange={(e) =>
+                        ariaLabel="分段类型"
+                        className="col-span-3"
+                        triggerClassName="h-7"
+                        onChange={(val) =>
                           setDraftChapters((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, kind: e.target.value as DemoChapterKind } : x,
+                              i === idx ? { ...x, kind: val as DemoChapterKind } : x,
                             ),
                           )
                         }
-                        className="col-span-3 px-2 py-1 rounded border bg-[var(--bg-surface)] text-ink"
-                        style={{ borderColor: "var(--border-strong)" }}
-                      >
-                        {(Object.keys(CHAPTER_KIND_META) as DemoChapterKind[]).map((k) => (
-                          <option key={k} value={k}>
-                            {CHAPTER_KIND_META[k].label}
-                          </option>
-                        ))}
-                      </select>
+                        options={(Object.keys(CHAPTER_KIND_META) as DemoChapterKind[]).map((k) => ({
+                          value: k,
+                          label: CHAPTER_KIND_META[k].label,
+                        }))}
+                      />
                       <input
                         type="text"
                         value={ch.title}
@@ -967,26 +984,26 @@ export function RemotionDemoPlayer({
                         className="col-span-8 px-2.5 py-1 rounded border bg-[var(--bg-surface)] text-ink"
                         style={{ borderColor: "var(--border)" }}
                       />
-                      <select
+                      <PrismSelect
                         value={ch.nodeId ?? ""}
-                        aria-label="关联业务流节点"
-                        onChange={(e) =>
+                        ariaLabel="关联业务流节点"
+                        className="col-span-4"
+                        triggerClassName="h-7"
+                        onChange={(val) =>
                           setDraftChapters((prev) =>
                             prev.map((x, i) =>
-                              i === idx ? { ...x, nodeId: e.target.value || undefined } : x,
+                              i === idx ? { ...x, nodeId: val || undefined } : x,
                             ),
                           )
                         }
-                        className="col-span-4 px-2 py-1 rounded border bg-[var(--bg-surface)] text-ink"
-                        style={{ borderColor: "var(--border)" }}
-                      >
-                        <option value="">不关联节点</option>
-                        {feature.spec.nodes.map((n) => (
-                          <option key={n.id} value={n.id}>
-                            节点：{n.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "不关联节点" },
+                          ...feature.spec.nodes.map((n) => ({
+                            value: n.id,
+                            label: `节点：${n.label}`,
+                          })),
+                        ]}
+                      />
                     </div>
                   </div>
                 ))}

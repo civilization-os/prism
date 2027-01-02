@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { toast } from "sonner";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "../ui/resizable";
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -9,6 +16,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Clock,
   Code2,
   Copy,
@@ -16,6 +24,7 @@ import {
   Filter,
   GitBranch,
   Globe,
+  HelpCircle,
   Layers,
   MonitorSmartphone,
   PanelRightClose,
@@ -29,7 +38,10 @@ import {
   Workflow,
 } from "lucide-react";
 import {
+  auditSpecCompleteness,
   deriveEngineeringBlueprint,
+  deriveVerificationsFromBlueprint,
+  type AuditEditorSection,
   type BlueprintActor,
   type BlueprintActorKind,
   type BlueprintInteraction,
@@ -39,10 +51,13 @@ import {
   type BlueprintScenarioCategory,
   type Feature,
 } from "@prism/core";
+import { SpecAuditSheet } from "./SpecAuditSheet";
 
 interface EngineeringBlueprintViewProps {
   feature: Feature;
   focusedNodeId?: string | null;
+  onEditSpecSection?: (section?: AuditEditorSection) => void;
+  onSyncVerifications?: () => Promise<void>;
 }
 
 const OWNERSHIP_META: Record<
@@ -138,11 +153,15 @@ function renderActorIcon(kind: BlueprintActorKind) {
 
 function buildExportableEngineeringMarkdown(feature: Feature): string {
   const bp = deriveEngineeringBlueprint(feature.spec);
+  const audit = auditSpecCompleteness(feature.spec);
+  const verifications = deriveVerificationsFromBlueprint(feature.spec);
+  const questions = feature.spec.openQuestions ?? [];
   const actorName = new Map(bp.actors.map((a) => [a.id, a.name]));
   const lines: string[] = [
     `# ${feature.reqCode ? `${feature.reqCode} ` : ""}${feature.title} — 工程需求蓝图`,
     "",
     `> ${feature.spec.summary}`,
+    `> 工程就绪度：**${audit.score}/100（${audit.gradeLabel}）** · 已达标 ${audit.passedCount}/${audit.totalCount} 维`,
     "",
     "## 1. 系统边界与参与方泳道",
     ...bp.actors.map(
@@ -199,6 +218,22 @@ function buildExportableEngineeringMarkdown(feature: Feature): string {
     ...feature.spec.invariants.map(
       (inv) => `- [${inv.severity.toUpperCase()}] ${inv.statement}`,
     ),
+    ...(feature.spec.outOfScope.length > 0
+      ? ["", "### 本期明确不做（Out of Scope）", ...feature.spec.outOfScope.map((o) => `- ${o}`)]
+      : []),
+    ...(questions.length > 0
+      ? [
+          "",
+          "## 6. 待拍板问题与决策记录（Open Questions & ADR）",
+          ...questions.map(
+            (q) =>
+              `- [${q.status === "resolved" ? "已拍板" : "待拍板"}] **${q.question}**${q.owner ? `（责任方：${q.owner}）` : ""}${q.resolution ? `\n  - 结论：${q.resolution}` : ""}`,
+          ),
+        ]
+      : []),
+    "",
+    "## 7. Given / When / Then 可执行验收清单",
+    ...verifications.map((v) => `- **${v.title}**：${v.expectation}`),
   ];
   return lines.join("\n");
 }
@@ -206,11 +241,19 @@ function buildExportableEngineeringMarkdown(feature: Feature): string {
 export function EngineeringBlueprintView({
   feature,
   focusedNodeId,
+  onEditSpecSection,
+  onSyncVerifications,
 }: EngineeringBlueprintViewProps) {
   const blueprint = useMemo(
     () => deriveEngineeringBlueprint(feature.spec),
     [feature.spec],
   );
+  const auditReport = useMemo(
+    () => auditSpecCompleteness(feature.spec),
+    [feature.spec],
+  );
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [syncingVers, setSyncingVers] = useState(false);
 
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>(
     blueprint.scenarios[0]?.id ?? "",
@@ -326,7 +369,8 @@ export function EngineeringBlueprintView({
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
-          target.isContentEditable)
+          target.isContentEditable ||
+          Boolean(target.closest('[role="tablist"]')))
       ) {
         return;
       }
@@ -359,9 +403,10 @@ export function EngineeringBlueprintView({
     try {
       await navigator.clipboard.writeText(buildExportableEngineeringMarkdown(feature));
       setCopiedSpec(true);
+      toast.success("已复制完整工程蓝图 Markdown");
       setTimeout(() => setCopiedSpec(false), 1800);
     } catch {
-      // clipboard unavailable
+      toast.error("剪贴板写入失败");
     }
   };
 
@@ -479,35 +524,78 @@ export function EngineeringBlueprintView({
             <span>{showAllInteractions ? "全部交互" : "仅当前场景"}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleCopyEngineeringSpec()}
-            title="复制完整工程需求蓝图（含泳道、契约、场景与状态机）用于 Coding Agent 或研发评审"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border cursor-pointer whitespace-nowrap hover:bg-[var(--bg-subtle)]"
-            style={{ borderColor: "var(--border)", color: "var(--ink-primary)" }}
-          >
-            {copiedSpec ? (
-              <Check className="w-3.5 h-3.5" style={{ color: "var(--accent-emerald)" }} />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden xl:inline">{copiedSpec ? "已复制蓝图" : "复制工程 Spec"}</span>
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => setAuditOpen(true)}
+                aria-label={`需求工程就绪度 ${auditReport.score}%`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer whitespace-nowrap"
+                style={{
+                  background:
+                    auditReport.grade === "ready"
+                      ? "var(--success-container)"
+                      : auditReport.grade === "needs_polish"
+                        ? "var(--warning-container)"
+                        : "var(--danger-container)",
+                  color:
+                    auditReport.grade === "ready"
+                      ? "var(--on-success-container)"
+                      : auditReport.grade === "needs_polish"
+                        ? "var(--on-warning-container)"
+                        : "var(--on-danger-container)",
+                  borderColor: "transparent",
+                }}
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                <span className="font-mono font-semibold tabular-nums">
+                  就绪度 {auditReport.score}%
+                </span>
+                {auditReport.openQuestionCount > 0 && (
+                  <span className="text-[10.5px]">· {auditReport.openQuestionCount} 待决</span>
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>点击打开 8 维需求就绪度体检清单与缺失项一键补全</TooltipContent>
+          </Tooltip>
 
-          <button
-            type="button"
-            onClick={() => setInspectorOpen((v) => !v)}
-            aria-label={inspectorOpen ? "收起契约与详情面板" : "展开契约与详情面板"}
-            title={inspectorOpen ? "收起右侧契约与详情面板" : "展开右侧契约与详情面板"}
-            className="p-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
-            style={{ borderColor: "var(--border)" }}
-          >
-            {inspectorOpen ? (
-              <PanelRightClose className="w-4 h-4" />
-            ) : (
-              <PanelRightOpen className="w-4 h-4" />
-            )}
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => void handleCopyEngineeringSpec()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border cursor-pointer whitespace-nowrap hover:bg-[var(--bg-subtle)]"
+                style={{ borderColor: "var(--border)", color: "var(--ink-primary)" }}
+              >
+                {copiedSpec ? (
+                  <Check className="w-3.5 h-3.5" style={{ color: "var(--accent-emerald)" }} />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden xl:inline">{copiedSpec ? "已复制蓝图" : "复制工程 Spec"}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>复制完整工程蓝图 Markdown（含泳道、契约、场景与状态机）</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => setInspectorOpen((v) => !v)}
+                aria-label={inspectorOpen ? "收起契约与详情面板" : "展开契约与详情面板"}
+                className="p-1.5 rounded-lg border hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer"
+                style={{ borderColor: "var(--border)" }}
+              >
+                {inspectorOpen ? (
+                  <PanelRightClose className="w-4 h-4" />
+                ) : (
+                  <PanelRightOpen className="w-4 h-4" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{inspectorOpen ? "收起右侧契约面板" : "展开右侧契约面板"}</TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
@@ -560,10 +648,11 @@ export function EngineeringBlueprintView({
         </div>
       )}
 
-      {/* Main Split Workspace: Left Swimlane Sequence Board + Right Collapsible Engineering Inspector */}
+      {/* Main Split Workspace: Resizable Swimlane Board + Collapsible Engineering Inspector */}
       <div className="relative flex-1 flex overflow-hidden min-h-0">
-        {/* LEFT: Interactive Multi-Swimlane Sequence Canvas */}
-        <div className="flex-1 overflow-auto min-w-0 p-4">
+        {(() => {
+          const swimlanePane = (
+            <div className="h-full w-full overflow-auto min-w-0 p-4">
           <div
             className="rounded-xl border"
             style={{
@@ -967,74 +1056,37 @@ export function EngineeringBlueprintView({
             </div>
           </div>
         </div>
+          );
 
-        {/* RIGHT: Collapsible Engineering Contract & Lineage Inspector (Spring Slide-over) */}
-        <AnimatePresence initial={false}>
-          {inspectorOpen && (
-            <motion.aside
+          const inspectorPane = (
+            <aside
               aria-label="工程详情与接口存储契约"
-              initial={{ x: 32, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: 24, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 460, damping: 38 }}
-              className="absolute xl:static inset-y-0 right-0 z-20 w-[min(92vw,420px)] xl:w-[430px] shrink-0 border-l flex flex-col overflow-hidden shadow-2xl xl:shadow-none"
-              style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+              className="h-full w-full flex flex-col overflow-hidden"
+              style={{ background: "var(--bg-surface)" }}
             >
-            {/* Inspector Tablist (WCAG 1.4.1 underline + aria-selected) */}
-            <div
-              role="tablist"
-              aria-label="工程蓝图详情分类"
-              className="shrink-0 flex border-b px-2 pt-1 gap-1"
-              style={{ borderColor: "var(--border)" }}
-            >
-              {(
-                [
-                  { id: "detail", label: "交互与数据血缘", icon: Workflow },
-                  {
-                    id: "contracts",
-                    label: `契约 (${blueprint.apiContracts.length + blueprint.storageContracts.length})`,
-                    icon: Code2,
-                  },
-                  {
-                    id: "states",
-                    label: `状态机与边界`,
-                    icon: GitBranch,
-                  },
-                ] as const
-              ).map((t) => {
-                const Icon = t.icon;
-                const active = inspectorTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setInspectorTab(t.id)}
-                    className="relative inline-flex items-center gap-1.5 px-2.5 py-2 text-xs cursor-pointer whitespace-nowrap"
-                    style={{
-                      color: active ? "var(--ink-primary)" : "var(--ink-secondary)",
-                      fontWeight: active ? 600 : 500,
-                    }}
-                  >
-                    <Icon
-                      className="w-3.5 h-3.5"
-                      style={{ color: active ? "var(--accent-cobalt)" : "currentColor" }}
-                    />
-                    <span>{t.label}</span>
-                    {active && (
-                      <motion.span
-                        layoutId="bp-inspector-tab-bar"
-                        aria-hidden="true"
-                        transition={{ type: "spring", stiffness: 540, damping: 38 }}
-                        className="absolute inset-x-1 bottom-0 border-b-2"
-                        style={{ borderColor: "var(--accent-cobalt)" }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+              {/* Inspector Radix Tabs (WAI-ARIA Arrow-Key Navigation) */}
+              <Tabs
+                value={inspectorTab}
+                onValueChange={(v) => setInspectorTab(v as "detail" | "contracts" | "states")}
+                className="shrink-0"
+              >
+                <TabsList aria-label="工程蓝图详情分类" className="w-full">
+                  <TabsTrigger value="detail">
+                    <Workflow className="w-3.5 h-3.5" />
+                    <span>交互与数据血缘</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="contracts">
+                    <Code2 className="w-3.5 h-3.5" />
+                    <span>
+                      契约 ({blueprint.apiContracts.length + blueprint.storageContracts.length})
+                    </span>
+                  </TabsTrigger>
+                  <TabsTrigger value="states">
+                    <GitBranch className="w-3.5 h-3.5" />
+                    <span>状态机与边界</span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
 
             {/* Inspector Tab Content */}
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
@@ -1585,13 +1637,96 @@ export function EngineeringBlueprintView({
                       </ul>
                     </div>
                   )}
+
+                  {/* Open Questions & Decisions (ADR) */}
+                  {(feature.spec.openQuestions ?? []).length > 0 && (
+                    <div
+                      className="rounded-xl border p-3 space-y-2"
+                      style={{ background: "var(--bg-canvas)", borderColor: "var(--border)" }}
+                    >
+                      <div className="text-xs font-bold text-ink flex items-center gap-1.5">
+                        <HelpCircle className="w-3.5 h-3.5" style={{ color: "var(--accent-amber)" }} />
+                        <span>待拍板问题与决策记录 ({(feature.spec.openQuestions ?? []).length})</span>
+                      </div>
+                      <div className="space-y-2">
+                        {(feature.spec.openQuestions ?? []).map((q) => (
+                          <div
+                            key={q.id}
+                            className="rounded-lg p-2 border space-y-1"
+                            style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                              <span
+                                className="font-semibold px-1.5 py-0.5 rounded"
+                                style={{
+                                  background:
+                                    q.status === "resolved"
+                                      ? "var(--success-container)"
+                                      : "var(--warning-container)",
+                                  color:
+                                    q.status === "resolved"
+                                      ? "var(--on-success-container)"
+                                      : "var(--on-warning-container)",
+                                }}
+                              >
+                                {q.status === "resolved" ? "已拍板" : "待拍板"}
+                              </span>
+                              {q.owner && <span className="text-ink-muted font-mono">{q.owner}</span>}
+                            </div>
+                            <div className="text-[11.5px] font-medium text-ink">{q.question}</div>
+                            {q.resolution && (
+                              <div className="text-[11px] text-ink-secondary leading-relaxed">
+                                结论：{q.resolution}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
             </div>
-          </motion.aside>
-          )}
-        </AnimatePresence>
+            </aside>
+          );
+
+          if (!inspectorOpen) {
+            return swimlanePane;
+          }
+
+          return (
+            <ResizablePanelGroup orientation="horizontal">
+              <ResizablePanel id="bp-swimlane" minSize="40%">
+                {swimlanePane}
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+              <ResizablePanel id="bp-inspector" defaultSize={410} minSize={280} maxSize={640}>
+                {inspectorPane}
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          );
+        })()}
       </div>
+
+      <SpecAuditSheet
+        open={auditOpen}
+        onOpenChange={setAuditOpen}
+        feature={feature}
+        onJumpToFix={(section) => onEditSpecSection?.(section)}
+        onSyncVerifications={
+          onSyncVerifications
+            ? async () => {
+                setSyncingVers(true);
+                try {
+                  await onSyncVerifications();
+                } finally {
+                  setSyncingVers(false);
+                }
+              }
+            : undefined
+        }
+        syncingVerifications={syncingVers}
+      />
     </div>
   );
 }

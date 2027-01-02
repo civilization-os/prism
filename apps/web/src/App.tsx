@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { MotionConfig, motion } from "framer-motion";
+import { toast as sonnerToast } from "sonner";
 import {
   Activity,
   BookMarked,
@@ -14,7 +15,12 @@ import {
   WifiOff,
   Workflow,
 } from "lucide-react";
-import { projectState, type Feature } from "@prism/core";
+import {
+  deriveVerificationsFromBlueprint,
+  projectState,
+  type AuditEditorSection,
+  type Feature,
+} from "@prism/core";
 import { usePrismStore, type AppTab } from "./stores/usePrismStore";
 import { RemotionSpecStudio } from "./components/flow/RemotionSpecStudio";
 import {
@@ -30,6 +36,13 @@ import { WindowControls } from "./components/desktop/WindowControls";
 import { WorkspaceTreeSidebar } from "./components/tree/WorkspaceTreeSidebar";
 import { RequirementBreakdownView } from "./components/tree/RequirementBreakdownView";
 import { CommandPalette } from "./components/common/CommandPalette";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "./components/ui/resizable";
+import { Toaster } from "./components/ui/sonner";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip";
 
 const NAV_TABS: { id: AppTab; label: string; icon: typeof Workflow }[] = [
   { id: "flow", label: "业务", icon: Workflow },
@@ -93,6 +106,7 @@ export function App() {
   const [specModalOpen, setSpecModalOpen] = useState(false);
   const [editingExisting, setEditingExisting] = useState(false);
   const [editorContext, setEditorContext] = useState<SpecEditorInitialContext | null>(null);
+  const [editorFocusSection, setEditorFocusSection] = useState<AuditEditorSection | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [forceStudioForRequirement, setForceStudioForRequirement] = useState(false);
@@ -118,6 +132,15 @@ export function App() {
   useEffect(() => {
     setForceStudioForRequirement(false);
   }, [selectedFeatureId]);
+
+  // Bridge Zustand toast events into Sonner stacked notifications
+  useEffect(() => {
+    if (!toast) return;
+    if (toast.tone === "success") sonnerToast.success(toast.message);
+    else if (toast.tone === "warning") sonnerToast.warning(toast.message);
+    else if (toast.tone === "error") sonnerToast.error(toast.message);
+    else sonnerToast.info(toast.message);
+  }, [toast]);
 
   // Real-time WebSocket subscription (external MCP Agent updates instantly refresh the client!)
   useEffect(() => {
@@ -207,7 +230,27 @@ export function App() {
   const openNewModal = (ctx?: SpecEditorInitialContext) => {
     setEditingExisting(false);
     setEditorContext(ctx ?? { projectId: selectedProjectId, level: "sub_requirement", priority: "P0" });
+    setEditorFocusSection(null);
     setSpecModalOpen(true);
+  };
+
+  const handleSyncBlueprintVerifications = async (feature: Feature) => {
+    const templates = deriveVerificationsFromBlueprint(feature.spec);
+    const existingTitles = new Set(verifications.map((v) => v.title.trim()));
+    const toCreate = templates.filter((t) => !existingTitles.has(t.title.trim()));
+    if (toCreate.length === 0) {
+      sonnerToast.info("所有蓝图场景均已同步为验证点，无需重复生成");
+      return;
+    }
+    for (const tpl of toCreate) {
+      await upsertVerification(feature.id, {
+        title: tpl.title,
+        expectation: tpl.expectation,
+        targetEnv: tpl.targetEnv,
+        status: "pending",
+      });
+    }
+    sonnerToast.success(`已从蓝图场景同步 ${toCreate.length} 条 Given/When/Then 验证点`);
   };
 
   const isDesktop = typeof window !== "undefined" && Boolean(window.prismDesktop?.isDesktop);
@@ -230,6 +273,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+    <TooltipProvider delayDuration={320}>
     <div className="h-full flex flex-col overflow-hidden surface-canvas">
       <a href="#prism-main-workspace" className="skip-link visually-hidden">
         跳转到主工作区
@@ -245,15 +289,19 @@ export function App() {
         {/* Left: Sidebar Toggle + Clean Brand */}
         <div className="flex items-center gap-2 min-w-0">
           {showSidebar && !sidebarOpen && (
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="展开左侧需求目录"
-              title="展开需求目录"
-              className="desktop-no-drag p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer shrink-0"
-            >
-              <PanelLeftOpen className="w-4 h-4" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(true)}
+                  aria-label="展开左侧需求目录"
+                  className="desktop-no-drag p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-secondary hover:text-ink cursor-pointer shrink-0"
+                >
+                  <PanelLeftOpen className="w-4 h-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>展开需求目录</TooltipContent>
+            </Tooltip>
           )}
 
           <div className="flex items-center gap-2 shrink-0">
@@ -344,71 +392,49 @@ export function App() {
               </span>
             )}
 
-            <button
-              type="button"
-              onClick={() => setCommandOpen(true)}
-              aria-label="全局搜索与命令 (Ctrl+K)"
-              title="搜索需求与命令 (Ctrl+K)"
-              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
-            >
-              <Search className="w-3.5 h-3.5" aria-hidden="true" />
-              <kbd className="hidden sm:inline font-mono text-[10px] text-ink-muted">⌘K</kbd>
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setCommandOpen(true)}
+                  aria-label="全局搜索与命令 (Ctrl+K)"
+                  className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                >
+                  <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                  <kbd className="hidden sm:inline font-mono text-[10px] text-ink-muted">⌘K</kbd>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>全局搜索与命令 (Ctrl+K)</TooltipContent>
+            </Tooltip>
 
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="设置"
-              title="设置与 MCP 接入"
-              className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label="设置"
+                  className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>系统设置与 MCP 接入</TooltipContent>
+            </Tooltip>
           </div>
 
           <WindowControls />
         </div>
       </header>
 
-      {/* Main Split Workspace: Left Breakdown Tree + Right Active View */}
+      {/* Main Split Workspace: Resizable Left Breakdown Tree + Right Active View */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {showSidebar && (
-          <WorkspaceTreeSidebar
-            open={sidebarOpen}
-            projects={projects}
-            selectedProjectId={selectedProjectId}
-            features={features}
-            selectedFeatureId={selectedFeatureId}
-            onCollapse={() => setSidebarOpen(false)}
-            onSelectProject={selectProject}
-            onCreateProject={async (name) => {
-              await upsertProject({ name });
-            }}
-            onDeleteProject={deleteProject}
-            onSelectFeature={(id) => {
-              void selectFeature(id);
-              if (activeTab === "meta") setActiveTab("flow");
-            }}
-            onCreateRequirement={(projId) =>
-              openNewModal({ projectId: projId, parentId: null, level: "requirement", priority: "P0" })
-            }
-            onCreateSubRequirement={(parent: Feature) =>
-              openNewModal({
-                projectId: parent.projectId,
-                parentId: parent.id,
-                level: "sub_requirement",
-                priority: parent.priority,
-              })
-            }
-            onDeleteFeature={deleteFeature}
-          />
-        )}
-
-        <main
-          id="prism-main-workspace"
-          tabIndex={-1}
-          className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden"
-        >
+        {(() => {
+          const mainContent = (
+            <main
+              id="prism-main-workspace"
+              tabIndex={-1}
+              className="h-full w-full flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden"
+            >
           {activeTab === "meta" ? (
             <EntitiesReleasesView
               entities={entities}
@@ -571,14 +597,41 @@ export function App() {
               feature={currentFeature}
               focusedNodeId={focusedNodeId}
               nodeProgress={liveNodeProgress}
-              onEditSpec={() => {
+              onEditSpec={(section) => {
                 setEditingExisting(true);
                 setEditorContext(null);
+                setEditorFocusSection(section ?? null);
                 setSpecModalOpen(true);
               }}
+              onSyncBlueprintVerifications={() => handleSyncBlueprintVerifications(currentFeature)}
               onDeleteFeature={() => deleteFeature(currentFeature.id)}
               onAttachDemo={(demo) => attachFeatureDemo(currentFeature.id, demo)}
               onUploadVideo={uploadFeatureDemoVideo}
+              onSaveStoryboard={async (storyboard) => {
+                await upsertFeatureSpec({
+                  id: currentFeature.id,
+                  projectId: currentFeature.projectId,
+                  parentId: currentFeature.parentId,
+                  level: currentFeature.level,
+                  priority: currentFeature.priority,
+                  reqCode: currentFeature.reqCode ?? undefined,
+                  releaseId: currentFeature.releaseId,
+                  title: currentFeature.title,
+                  spec: {
+                    ...currentFeature.spec,
+                    blueprint: {
+                      actors: currentFeature.spec.blueprint?.actors ?? [],
+                      interactions: currentFeature.spec.blueprint?.interactions ?? [],
+                      scenarios: currentFeature.spec.blueprint?.scenarios ?? [],
+                      apiContracts: currentFeature.spec.blueprint?.apiContracts ?? [],
+                      storageContracts: currentFeature.spec.blueprint?.storageContracts ?? [],
+                      stateMachines: currentFeature.spec.blueprint?.stateMachines ?? [],
+                      storyboard,
+                    },
+                  },
+                  tag: "微调教学视频分镜",
+                });
+              }}
               onDeriveTasks={async (contractFirst) => {
                 await deriveTasksFromGraph(currentFeature.id, { contractFirst });
                 setActiveTab("gantt");
@@ -617,9 +670,56 @@ export function App() {
               }
               onDeleteTask={(taskId) => deleteTask(currentFeature.id, taskId)}
               onJumpToFlowNode={handleJumpToFlowNode}
+              onSyncFromBlueprint={() => handleSyncBlueprintVerifications(currentFeature)}
             />
           )}
-        </main>
+            </main>
+          );
+
+          if (!showSidebar || !sidebarOpen) {
+            return mainContent;
+          }
+
+          return (
+            <ResizablePanelGroup orientation="horizontal">
+              <ResizablePanel id="prism-sidebar" defaultSize={256} minSize={204} maxSize={420}>
+                <WorkspaceTreeSidebar
+                  open={sidebarOpen}
+                  projects={projects}
+                  selectedProjectId={selectedProjectId}
+                  features={features}
+                  selectedFeatureId={selectedFeatureId}
+                  onCollapse={() => setSidebarOpen(false)}
+                  onSelectProject={selectProject}
+                  onCreateProject={async (name) => {
+                    await upsertProject({ name });
+                  }}
+                  onDeleteProject={deleteProject}
+                  onSelectFeature={(id) => {
+                    void selectFeature(id);
+                    if (activeTab === "meta") setActiveTab("flow");
+                  }}
+                  onCreateRequirement={(projId) =>
+                    openNewModal({ projectId: projId, parentId: null, level: "requirement", priority: "P0" })
+                  }
+                  onCreateSubRequirement={(parent: Feature) =>
+                    openNewModal({
+                      projectId: parent.projectId,
+                      parentId: parent.id,
+                      level: "sub_requirement",
+                      priority: parent.priority,
+                    })
+                  }
+                  onDeleteFeature={deleteFeature}
+                />
+              </ResizablePanel>
+              <ResizableHandle />
+              <ResizablePanel id="prism-workspace" minSize="50%">
+                {mainContent}
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          );
+        })()}
       </div>
 
       {/* Modals & Non-modal Tutorial Popover */}
@@ -627,6 +727,7 @@ export function App() {
         open={specModalOpen}
         existingFeature={editingExisting ? currentFeature : null}
         initialContext={editorContext}
+        initialFormSection={editorFocusSection}
         projects={projects}
         parentRequirements={allParentRequirements}
         entities={entities}
@@ -673,42 +774,17 @@ export function App() {
       />
 
       <TutorialWalkthrough
-        active={tutorialMode && !commandOpen}
+        active={tutorialMode && !commandOpen && !specModalOpen && !settingsOpen}
         stepIndex={tutorialStepIndex}
         dockedInSidebar={showSidebar && sidebarOpen}
         onStepChange={setTutorialStep}
         onExit={exitTutorialMode}
       />
 
-      {/* Toast Notification (Spring slide-in from bottom-right) */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.message}
-            role="status"
-            initial={{ opacity: 0, y: 14, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 460, damping: 32 }}
-            className="fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-xl shadow-lg text-xs font-medium border max-w-md pointer-events-none"
-            style={{
-              background: "var(--bg-surface)",
-              borderColor:
-                toast.tone === "success"
-                  ? "var(--accent-emerald)"
-                  : toast.tone === "warning"
-                    ? "var(--accent-amber)"
-                    : toast.tone === "error"
-                      ? "var(--accent-crimson)"
-                      : "var(--accent-cobalt)",
-              color: "var(--ink-primary)",
-            }}
-          >
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Sonner Stacked Toast Notifications */}
+      <Toaster theme={theme} />
     </div>
+    </TooltipProvider>
     </MotionConfig>
   );
 }

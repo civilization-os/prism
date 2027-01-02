@@ -30,27 +30,39 @@ import {
   Zap,
 } from "lucide-react";
 import type {
+  AuditEditorSection,
   Feature,
   FeatureDemo,
   NodeProgressStatus,
   PlaybackStep,
   SpecConstraint,
   SpecNode,
+  StoryboardScene,
 } from "@prism/core";
 import { FlowCanvas } from "./FlowCanvas";
 import { RemotionDemoPlayer } from "./RemotionDemoPlayer";
 import { EngineeringBlueprintView } from "./EngineeringBlueprintView";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 
 interface RemotionSpecStudioProps {
   feature: Feature;
   focusedNodeId?: string | null;
   nodeProgress?: Record<string, NodeProgressStatus>;
-  onEditSpec: () => void;
+  onEditSpec: (section?: AuditEditorSection) => void;
   onDeleteFeature: () => Promise<void>;
   onAttachDemo: (demo: FeatureDemo | null) => Promise<void>;
   onUploadVideo: (file: File) => Promise<{ sourceUrl: string; fileName: string }>;
   onDeriveTasks: (contractFirst: boolean) => Promise<void>;
+  onSaveStoryboard?: (storyboard: StoryboardScene[]) => Promise<void>;
+  onSyncBlueprintVerifications?: () => Promise<void>;
 }
 
 interface TimelineSegment {
@@ -187,30 +199,16 @@ export function RemotionSpecStudio({
   onAttachDemo,
   onUploadVideo,
   onDeriveTasks,
+  onSaveStoryboard,
+  onSyncBlueprintVerifications,
 }: RemotionSpecStudioProps) {
   const { spec } = feature;
   const [viewMode, setViewMode] = useState<"blueprint" | "flow" | "topology" | "demo">("demo");
   const [demoStageMode, setDemoStageMode] = useState<"remotion" | "interactive">("remotion");
   const [demoEditorNonce, setDemoEditorNonce] = useState(0);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
   const [blueprintJumpNodeId, setBlueprintJumpNodeId] = useState<string | null>(null);
   const [branchMode, setBranchMode] = useState<"happy" | "fallback">("happy");
-
-  useEffect(() => {
-    if (!moreMenuOpen) {
-      setConfirmDelete(false);
-      return;
-    }
-    const onDown = (e: PointerEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
-        setMoreMenuOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [moreMenuOpen]);
   const [activeFallbackConstraintId, setActiveFallbackConstraintId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(0);
@@ -486,143 +484,94 @@ export function RemotionSpecStudio({
           </button>
         </div>
 
-        {/* Clean Overflow "⋯" Menu holding all secondary views & engineering actions */}
-        <div ref={moreMenuRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setMoreMenuOpen((v) => !v)}
-            aria-label="更多视图与操作"
-            aria-expanded={moreMenuOpen}
-            title="更多视图与操作"
-            className="p-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
+        {/* Clean Overflow "⋯" Menu backed by Radix DropdownMenu Portal */}
+        <DropdownMenu onOpenChange={(next) => !next && setConfirmDelete(false)}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="更多视图与操作"
+              title="更多视图与操作"
+              className="p-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel>需求操作</DropdownMenuLabel>
+            <DropdownMenuItem
+              disabled={deriving}
+              onSelect={() => {
+                setDeriving(true);
+                void onDeriveTasks(contractFirst).finally(() => setDeriving(false));
+              }}
+            >
+              <GitBranch className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+              <span>{deriving ? "拆解任务中…" : "一键生成研发任务"}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onEditSpec()}>
+              <Edit3 className="w-3.5 h-3.5 text-ink-secondary" />
+              <span>编辑需求与 Spec</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                setViewMode("demo");
+                setDemoEditorNonce((n) => n + 1);
+              }}
+            >
+              <Upload className="w-3.5 h-3.5 text-ink-secondary" />
+              <span>挂载外部 MP4 / Agent 指令</span>
+            </DropdownMenuItem>
 
-          <AnimatePresence>
-            {moreMenuOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.97 }}
-                transition={{ type: "spring", stiffness: 520, damping: 34, mass: 0.7 }}
-                className="absolute right-0 top-full mt-1.5 w-56 rounded-xl p-1.5 surface-elevated z-50 text-xs space-y-0.5"
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>扩展视角</DropdownMenuLabel>
+            <DropdownMenuItem
+              onSelect={() => {
+                setDemoStageMode("interactive");
+                setViewMode("demo");
+              }}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-ink-secondary" />
+              <span>交互实景沙盘</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                setIsPlaying(false);
+                setViewMode("topology");
+              }}
+            >
+              <Network className="w-3.5 h-3.5 text-ink-secondary" />
+              <span>全景流图</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setViewMode("flow")}>
+              <Workflow className="w-3.5 h-3.5 text-ink-secondary" />
+              <span>分步演示</span>
+            </DropdownMenuItem>
+
+            <DropdownMenuSeparator />
+            {!confirmDelete ? (
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={(e) => {
+                  e.preventDefault();
+                  setConfirmDelete(true);
+                }}
               >
-                <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-semibold text-ink-muted">
-                  需求操作
-                </div>
-                <button
-                  type="button"
-                  disabled={deriving}
-                  onClick={async () => {
-                    setMoreMenuOpen(false);
-                    setDeriving(true);
-                    try {
-                      await onDeriveTasks(contractFirst);
-                    } finally {
-                      setDeriving(false);
-                    }
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
-                >
-                  <GitBranch className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                  <span>{deriving ? "拆解任务中…" : "一键生成研发任务"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    onEditSpec();
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5 text-ink-secondary" />
-                  <span>编辑需求与 Spec</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setViewMode("demo");
-                    setDemoEditorNonce((n) => n + 1);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5 text-ink-secondary" />
-                  <span>挂载外部 MP4 / Agent 指令</span>
-                </button>
-
-                <div className="my-1 border-t" style={{ borderColor: "var(--border)" }} />
-                <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-semibold text-ink-muted">
-                  扩展视角
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setDemoStageMode("interactive");
-                    setViewMode("demo");
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-ink-secondary" />
-                  <span>交互实景沙盘</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setIsPlaying(false);
-                    setViewMode("topology");
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
-                >
-                  <Network className="w-3.5 h-3.5 text-ink-secondary" />
-                  <span>全景流图</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setViewMode("flow");
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--surface-high)] text-ink text-left cursor-pointer"
-                >
-                  <Workflow className="w-3.5 h-3.5 text-ink-secondary" />
-                  <span>分步演示</span>
-                </button>
-
-                <div className="my-1 border-t" style={{ borderColor: "var(--border)" }} />
-                {!confirmDelete ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[var(--danger-container)] text-left cursor-pointer"
-                    style={{ color: "var(--accent-crimson)" }}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>删除当前需求</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setMoreMenuOpen(false);
-                      await onDeleteFeature();
-                    }}
-                    className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg font-semibold cursor-pointer"
-                    style={{
-                      background: "var(--danger-container)",
-                      color: "var(--on-danger-container)",
-                    }}
-                  >
-                    确认永久删除？
-                  </button>
-                )}
-              </motion.div>
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>删除当前需求</span>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                variant="destructive"
+                className="justify-center font-semibold bg-[var(--danger-container)] text-[var(--on-danger-container)]"
+                onSelect={() => {
+                  void onDeleteFeature();
+                }}
+              >
+                确认永久删除？
+              </DropdownMenuItem>
             )}
-          </AnimatePresence>
-        </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
@@ -634,6 +583,8 @@ export function RemotionSpecStudio({
         <EngineeringBlueprintView
           feature={feature}
           focusedNodeId={blueprintJumpNodeId ?? focusedNodeId}
+          onEditSpecSection={(section) => onEditSpec(section)}
+          onSyncVerifications={onSyncBlueprintVerifications}
         />
       </div>
     );
@@ -649,6 +600,7 @@ export function RemotionSpecStudio({
           openEditorNonce={demoEditorNonce}
           onAttachDemo={onAttachDemo}
           onUploadVideo={onUploadVideo}
+          onSaveStoryboard={onSaveStoryboard}
           onJumpToFlowNode={(nodeId) => {
             setViewMode("blueprint");
             setBlueprintJumpNodeId(nodeId);
@@ -748,7 +700,7 @@ export function RemotionSpecStudio({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={onEditSpec}
+            onClick={() => onEditSpec()}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-subtle)] text-ink cursor-pointer"
             style={{ borderColor: "var(--border-strong)" }}
           >

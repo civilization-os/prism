@@ -1,16 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
+import { toast } from "sonner";
 import {
+  Download,
+  FileCode2,
+  FileText,
   Layers,
   Maximize2,
+  Moon,
   Pause,
   Play,
   Repeat1,
   RotateCcw,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
+  Sun,
+  Video,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
-import type { Feature } from "@prism/core";
+import type { Feature, StoryboardScene } from "@prism/core";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import {
   EXPLAINER_FPS,
   EXPLAINER_HEIGHT,
@@ -18,14 +37,34 @@ import {
   FeatureExplainerVideo,
   buildExplainerActs,
   getExplainerTotalFrames,
+  resolveExplainerStoryboard,
+  type StageTheme,
 } from "./ExplainerComposition";
+import { prismSoundEngine } from "./soundEngine";
+import { StoryboardInspectorSheet } from "./StoryboardInspectorSheet";
+import {
+  downloadNarrationScript,
+  downloadStoryboardJson,
+  recordStageToWebm,
+} from "./exportUtils";
 
 interface RemotionExplainerPlayerProps {
   feature: Feature;
   onJumpToBlueprintNode?: (nodeId: string) => void;
+  onSaveStoryboard?: (storyboard: StoryboardScene[]) => Promise<void>;
 }
 
 const SPEED_OPTIONS = [0.75, 1, 1.5, 2] as const;
+const LS_SFX_ENABLED = "prism.remotion.sfx.v1";
+
+function readSfxPref(): boolean {
+  try {
+    const raw = localStorage.getItem(LS_SFX_ENABLED);
+    return raw === null ? true : raw === "1";
+  } catch {
+    return true;
+  }
+}
 
 function formatTime(frames: number, fps: number): string {
   const totalSec = Math.max(0, frames / fps);
@@ -37,17 +76,37 @@ function formatTime(frames: number, fps: number): string {
 export function RemotionExplainerPlayer({
   feature,
   onJumpToBlueprintNode,
+  onSaveStoryboard,
 }: RemotionExplainerPlayerProps) {
   const playerRef = useRef<PlayerRef>(null);
   const scrubberRef = useRef<HTMLDivElement>(null);
+  const stageFrameRef = useRef<HTMLDivElement>(null);
+  const prevActIdxRef = useRef<number>(0);
 
-  const acts = useMemo(() => buildExplainerActs(feature), [feature]);
-  const totalFrames = useMemo(() => getExplainerTotalFrames(feature), [feature]);
+  const [draftScenes, setDraftScenes] = useState<StoryboardScene[] | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [savingStoryboard, setSavingStoryboard] = useState(false);
+  const [recording, setRecording] = useState(false);
 
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(readSfxPref);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<(typeof SPEED_OPTIONS)[number]>(1);
   const [loopAct, setLoopAct] = useState(false);
+  const [stageTheme, setStageTheme] = useState<StageTheme>("cinema");
+
+  const resolvedScenes = useMemo(
+    () => resolveExplainerStoryboard(feature, draftScenes),
+    [feature, draftScenes],
+  );
+  const acts = useMemo(
+    () => buildExplainerActs(feature, draftScenes),
+    [feature, draftScenes],
+  );
+  const totalFrames = useMemo(
+    () => getExplainerTotalFrames(feature, draftScenes),
+    [feature, draftScenes],
+  );
 
   const activeActIndex = useMemo(() => {
     const idx = acts.findIndex(
@@ -58,12 +117,31 @@ export function RemotionExplainerPlayer({
 
   const activeAct = acts[activeActIndex] ?? acts[0];
 
+  // Reset playback & local draft when switching feature
   useEffect(() => {
+    setDraftScenes(null);
     setCurrentFrame(0);
     setLoopAct(false);
+    prevActIdxRef.current = 0;
     playerRef.current?.seekTo(0);
     playerRef.current?.play();
   }, [feature.id]);
+
+  // Subtle Web Audio micro-SFX on act boundaries
+  useEffect(() => {
+    const prev = prevActIdxRef.current;
+    prevActIdxRef.current = activeActIndex;
+    if (!sfxEnabled || !isPlaying || recording || prev === activeActIndex) return;
+    const sc = resolvedScenes[activeActIndex];
+    if (!sc) return;
+    if (sc.sceneType === "outcome_scorecard") {
+      prismSoundEngine.play("commit_chime");
+    } else if (sc.sceneType === "gate_filter") {
+      prismSoundEngine.play("guard_reject");
+    } else {
+      prismSoundEngine.play("act_transition");
+    }
+  }, [activeActIndex, sfxEnabled, isPlaying, recording, resolvedScenes]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -102,6 +180,7 @@ export function RemotionExplainerPlayer({
   );
 
   const togglePlay = useCallback(() => {
+    prismSoundEngine.unlock();
     const player = playerRef.current;
     if (!player) return;
     if (isPlaying) player.pause();
@@ -110,6 +189,7 @@ export function RemotionExplainerPlayer({
 
   const jumpAct = useCallback(
     (delta: -1 | 1) => {
+      prismSoundEngine.unlock();
       const nextIdx = Math.max(0, Math.min(acts.length - 1, activeActIndex + delta));
       const target = acts[nextIdx];
       if (target) seekToFrame(target.startFrame);
@@ -129,6 +209,7 @@ export function RemotionExplainerPlayer({
       ) {
         return;
       }
+      if (inspectorOpen) return;
       if (e.code === "Space") {
         e.preventDefault();
         togglePlay();
@@ -148,9 +229,10 @@ export function RemotionExplainerPlayer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [togglePlay, seekToFrame, currentFrame, jumpAct]);
+  }, [togglePlay, seekToFrame, currentFrame, jumpAct, inspectorOpen]);
 
   const handleScrub = (clientX: number) => {
+    prismSoundEngine.unlock();
     const el = scrubberRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -158,30 +240,101 @@ export function RemotionExplainerPlayer({
     seekToFrame(ratio * (totalFrames - 1));
   };
 
+  const toggleSfx = () => {
+    const next = !sfxEnabled;
+    setSfxEnabled(next);
+    try {
+      localStorage.setItem(LS_SFX_ENABLED, next ? "1" : "0");
+    } catch {
+      // ignore
+    }
+    if (next) {
+      prismSoundEngine.unlock();
+      prismSoundEngine.play("act_transition");
+      toast.info("微音效已开启");
+    } else {
+      toast.info("微音效已静音");
+    }
+  };
+
+  const handleRecordWebm = async () => {
+    const player = playerRef.current;
+    const stageEl = stageFrameRef.current;
+    if (!player || !stageEl || recording) return;
+    setRecording(true);
+    try {
+      await recordStageToWebm({
+        stageEl,
+        player,
+        totalFrames,
+        feature,
+        onStatus: (msg) => toast.info(msg),
+      });
+      toast.success("演示视频 (.webm) 已录制完成并开始下载");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "录制已取消";
+      if (!msg.toLowerCase().includes("abort") && !msg.toLowerCase().includes("denied")) {
+        toast.error(`视频录制未完成：${msg}`);
+      }
+    } finally {
+      setRecording(false);
+    }
+  };
+
+  const handleSaveStoryboard = async () => {
+    if (!draftScenes || !onSaveStoryboard) return;
+    setSavingStoryboard(true);
+    try {
+      await onSaveStoryboard(draftScenes);
+      setDraftScenes(null);
+      toast.success("分镜修改已保存到当前需求");
+      setInspectorOpen(false);
+    } finally {
+      setSavingStoryboard(false);
+    }
+  };
+
   return (
     <div className="flex-1 flex flex-col overflow-y-auto px-6 pb-8 pt-1 min-h-0">
       <div className="max-w-[1080px] w-full mx-auto flex flex-col gap-3">
-        {/* Clean Framed 16:9 Cinema Stage — zero top pill clutter */}
+        {/* Clean Framed 16:9 Cinema / Paper Keynote Stage */}
         <div
-          className="rounded-2xl overflow-hidden border transition-shadow"
+          ref={stageFrameRef}
+          className="relative rounded-2xl overflow-hidden border transition-all"
           style={{
-            background: "#060913",
-            borderColor: "var(--border-strong)",
-            boxShadow: "0 20px 50px -24px rgb(0 0 0 / 0.28)",
+            background: stageTheme === "paper" ? "#f8fafc" : "#060913",
+            borderColor: recording ? "var(--accent-crimson)" : "var(--border-strong)",
+            boxShadow:
+              stageTheme === "paper"
+                ? "0 18px 44px -22px rgb(15 23 42 / 0.16)"
+                : "0 20px 50px -24px rgb(0 0 0 / 0.28)",
           }}
         >
-          <div className="relative w-full aspect-video bg-[#060913]">
+          {recording && (
+            <div className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold text-white bg-red-600/90 shadow-md pointer-events-none">
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+              REC · 录制中
+            </div>
+          )}
+          <div
+            className="relative w-full aspect-video"
+            style={{ background: stageTheme === "paper" ? "#f8fafc" : "#060913" }}
+          >
             <Player
               ref={playerRef}
               component={FeatureExplainerVideo}
-              inputProps={{ feature }}
+              inputProps={{
+                feature,
+                stageTheme,
+                storyboardOverride: draftScenes,
+              }}
               durationInFrames={totalFrames}
               fps={EXPLAINER_FPS}
               compositionWidth={EXPLAINER_WIDTH}
               compositionHeight={EXPLAINER_HEIGHT}
-              playbackRate={speed}
+              playbackRate={recording ? 1 : speed}
               autoPlay
-              loop
+              loop={!recording}
               clickToPlay
               style={{ width: "100%", height: "100%" }}
             />
@@ -190,7 +343,7 @@ export function RemotionExplainerPlayer({
 
         {/* Calm Theme-Adaptive Single-Row Control Surface (Apple / Google breathing room) */}
         <div className="px-1 space-y-2.5">
-          {/* Interactive 5-Act Segmented Progress Track */}
+          {/* Interactive Segmented Progress Track */}
           <div
             ref={scrubberRef}
             onClick={(e) => handleScrub(e.clientX)}
@@ -217,6 +370,7 @@ export function RemotionExplainerPlayer({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    prismSoundEngine.unlock();
                     seekToFrame(act.startFrame);
                     playerRef.current?.play();
                   }}
@@ -246,7 +400,7 @@ export function RemotionExplainerPlayer({
           </div>
 
           {/* Single Quiet Transport Row */}
-          <div className="flex items-center justify-between gap-3 text-xs pt-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -262,38 +416,51 @@ export function RemotionExplainerPlayer({
                 <span>{isPlaying ? "暂停" : "播放"}</span>
               </button>
 
-              <button
-                type="button"
-                aria-label="上一幕"
-                title="上一幕 ([)"
-                onClick={() => jumpAct(-1)}
-                className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
-              >
-                <SkipBack className="w-3.5 h-3.5" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="上一幕"
+                    onClick={() => jumpAct(-1)}
+                    className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <SkipBack className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>上一幕 ([)</TooltipContent>
+              </Tooltip>
 
-              <button
-                type="button"
-                aria-label="下一幕"
-                title="下一幕 (])"
-                onClick={() => jumpAct(1)}
-                className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
-              >
-                <SkipForward className="w-3.5 h-3.5" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="下一幕"
+                    onClick={() => jumpAct(1)}
+                    className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>下一幕 (])</TooltipContent>
+              </Tooltip>
 
-              <button
-                type="button"
-                aria-label="重播"
-                title="从头重播"
-                onClick={() => {
-                  seekToFrame(0);
-                  playerRef.current?.play();
-                }}
-                className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="重播"
+                    onClick={() => {
+                      prismSoundEngine.unlock();
+                      seekToFrame(0);
+                      playerRef.current?.play();
+                    }}
+                    className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>从头重播</TooltipContent>
+              </Tooltip>
 
               <button
                 type="button"
@@ -310,23 +477,144 @@ export function RemotionExplainerPlayer({
                 <span className="hidden sm:inline">单幕循环</span>
               </button>
 
-              <span className="ml-2 font-mono text-[11px] text-ink-muted tabular-nums">
+              <span className="ml-1.5 font-mono text-[11px] text-ink-muted tabular-nums">
                 {formatTime(currentFrame, EXPLAINER_FPS)} / {formatTime(totalFrames, EXPLAINER_FPS)}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const nextIdx = (SPEED_OPTIONS.indexOf(speed) + 1) % SPEED_OPTIONS.length;
-                  setSpeed(SPEED_OPTIONS[nextIdx]);
-                }}
-                title="点击切换倍速"
-                className="px-2 py-1 rounded-lg font-mono text-[11px] text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer tabular-nums"
-              >
-                {speed}x
-              </button>
+            <div className="flex items-center gap-1">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={sfxEnabled ? "静音微音效" : "开启微音效"}
+                    onClick={toggleSfx}
+                    className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    {sfxEnabled ? (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5 opacity-60" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{sfxEnabled ? "微音效已开启（点击静音）" : "微音效已静音（点击开启）"}</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={stageTheme === "cinema" ? "切换浅色演示稿皮肤" : "切换暗夜影院皮肤"}
+                    onClick={() =>
+                      setStageTheme((t) => (t === "cinema" ? "paper" : "cinema"))
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                  >
+                    {stageTheme === "cinema" ? (
+                      <Sun className="w-3.5 h-3.5" />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden lg:inline">
+                      {stageTheme === "cinema" ? "浅色幕布" : "暗夜影院"}
+                    </span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {stageTheme === "cinema"
+                    ? "切换为亮色演示稿幕布（适合浅色模式或 PRD 截图）"
+                    : "切换为暗夜影院幕布（高对比度聚焦讲解）"}
+                </TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextIdx = (SPEED_OPTIONS.indexOf(speed) + 1) % SPEED_OPTIONS.length;
+                      setSpeed(SPEED_OPTIONS[nextIdx]);
+                    }}
+                    className="px-2 py-1 rounded-lg font-mono text-[11px] text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer tabular-nums"
+                  >
+                    {speed}x
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>切换播放倍速</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="分镜微调台"
+                    onClick={() => setInspectorOpen(true)}
+                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
+                    style={
+                      draftScenes
+                        ? {
+                            background: "var(--primary-container)",
+                            color: "var(--on-primary-container)",
+                          }
+                        : undefined
+                    }
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">
+                      {draftScenes ? "分镜未保存" : "微调"}
+                    </span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>打开分镜微调抽屉（调整字幕、时长与顺序）</TooltipContent>
+              </Tooltip>
+
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="导出视频与分镜"
+                        disabled={recording}
+                        className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer disabled:opacity-45"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>导出视频或分镜评审稿</TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel>导出演示成果</DropdownMenuLabel>
+                  <DropdownMenuItem
+                    disabled={recording}
+                    onSelect={() => void handleRecordWebm()}
+                  >
+                    <Video className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
+                    <span>{recording ? "录制进行中…" : "录制导出视频 (.webm)"}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      downloadNarrationScript(feature, resolvedScenes, acts);
+                      toast.success("已导出逐幕评审讲解稿 (.md)");
+                    }}
+                  >
+                    <FileText className="w-3.5 h-3.5 text-ink-secondary" />
+                    <span>导出逐幕评审稿 (.md)</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      downloadStoryboardJson(feature, resolvedScenes);
+                      toast.success("已导出 Remotion 分镜包 (.json)");
+                    }}
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 text-ink-secondary" />
+                    <span>导出 Remotion 分镜 JSON</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
 
               {activeAct?.nodeId && onJumpToBlueprintNode && (
                 <button
@@ -335,23 +623,50 @@ export function RemotionExplainerPlayer({
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer whitespace-nowrap"
                 >
                   <Layers className="w-3.5 h-3.5" style={{ color: "var(--accent-cobalt)" }} />
-                  <span>查看本幕契约</span>
+                  <span className="hidden md:inline">查看本幕契约</span>
                 </button>
               )}
 
-              <button
-                type="button"
-                aria-label="全屏"
-                title="全屏观看"
-                onClick={() => playerRef.current?.requestFullscreen()}
-                className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="全屏"
+                    onClick={() => playerRef.current?.requestFullscreen()}
+                    className="p-1.5 rounded-lg text-ink-secondary hover:text-ink hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>全屏观看</TooltipContent>
+              </Tooltip>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Right-Side Storyboard Inspector Sheet */}
+      <StoryboardInspectorSheet
+        open={inspectorOpen}
+        onOpenChange={setInspectorOpen}
+        scenes={resolvedScenes}
+        activeActIndex={activeActIndex}
+        dirty={Boolean(draftScenes)}
+        saving={savingStoryboard}
+        onChangeScenes={(next) => setDraftScenes(next)}
+        onJumpToAct={(idx) => {
+          const act = acts[idx];
+          if (act) {
+            seekToFrame(act.startFrame);
+            playerRef.current?.play();
+          }
+        }}
+        onResetToAuto={() => {
+          setDraftScenes(null);
+          toast.info("已恢复为需求当前分镜");
+        }}
+        onSave={handleSaveStoryboard}
+      />
     </div>
   );
 }

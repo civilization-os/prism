@@ -116,6 +116,17 @@ export const InvariantSchema = z.object({
 });
 
 /**
+ * 待拍板问题与架构决策记录（Open Questions & ADR）
+ */
+export const OpenQuestionSchema = z.object({
+  id: z.string().min(1),
+  question: z.string().min(1).describe("评审中尚未拍板或存在歧义的问题"),
+  owner: z.string().optional().describe("拍板责任人或角色（如 PM / 后端 / 架构）"),
+  status: z.enum(["open", "resolved"]).default("open"),
+  resolution: z.string().optional().describe("最终拍板结论与权衡依据"),
+});
+
+/**
  * 实时分镜动画步骤（类 Remotion Playback Step）
  */
 export const PlaybackStepSchema = z.object({
@@ -478,6 +489,66 @@ export const StoryboardSceneSchema = z.discriminatedUnion("sceneType", [
     subtitle: z.string().min(1),
     subCaption: z.string().default(""),
   }),
+  z.object({
+    id: z.string().min(1),
+    sceneType: z.literal("state_machine"),
+    actTitle: z.string().min(1),
+    badgeRight: z.string().optional(),
+    durationInFrames: z.number().int().positive().default(180),
+    nodeId: z.string().optional(),
+    entityName: z.string().min(1),
+    states: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          label: z.string().min(1),
+          tone: StoryboardToneSchema.default("cobalt"),
+        }),
+      )
+      .min(2)
+      .max(5),
+    transitions: z
+      .array(
+        z.object({
+          from: z.string().min(1),
+          to: z.string().min(1),
+          trigger: z.string().min(1),
+          guard: z.string().optional(),
+          rejected: z.boolean().default(false),
+        }),
+      )
+      .min(1)
+      .max(4),
+    subtitle: z.string().min(1),
+    subCaption: z.string().default(""),
+  }),
+  z.object({
+    id: z.string().min(1),
+    sceneType: z.literal("data_lineage"),
+    actTitle: z.string().min(1),
+    badgeRight: z.string().optional(),
+    durationInFrames: z.number().int().positive().default(180),
+    nodeId: z.string().optional(),
+    sourceTitle: z.string().min(1),
+    sourceBadge: z.string().default("INPUT PAYLOAD"),
+    transformTitle: z.string().min(1),
+    transformRule: z.string().min(1),
+    targetTitle: z.string().min(1),
+    targetBadge: z.string().default("PERSIST / EVENT"),
+    mappings: z
+      .array(
+        z.object({
+          sourceField: z.string().min(1),
+          transformOp: z.string().min(1),
+          targetField: z.string().min(1),
+          tone: StoryboardToneSchema.default("cobalt"),
+        }),
+      )
+      .min(2)
+      .max(5),
+    subtitle: z.string().min(1),
+    subCaption: z.string().default(""),
+  }),
 ]);
 
 export const EngineeringBlueprintSchema = z.object({
@@ -518,6 +589,7 @@ export const FeatureSpecSchema = z.object({
   downstream: z.array(DownstreamTargetSchema).default([]),
   invariants: z.array(InvariantSchema).default([]),
   outOfScope: z.array(z.string()).default([]),
+  openQuestions: z.array(OpenQuestionSchema).optional(),
   playbackSteps: z.array(PlaybackStepSchema).default([]),
   demo: FeatureDemoSchema.optional(),
   blueprint: EngineeringBlueprintSchema.optional(),
@@ -533,6 +605,7 @@ export type SpecNode = z.infer<typeof SpecNodeSchema>;
 export type SpecEdge = z.infer<typeof SpecEdgeSchema>;
 export type DownstreamTarget = z.infer<typeof DownstreamTargetSchema>;
 export type Invariant = z.infer<typeof InvariantSchema>;
+export type OpenQuestion = z.infer<typeof OpenQuestionSchema>;
 export type PlaybackStep = z.infer<typeof PlaybackStepSchema>;
 export type DemoChapterKind = z.infer<typeof DemoChapterKindSchema>;
 export type DemoChapter = z.infer<typeof DemoChapterSchema>;

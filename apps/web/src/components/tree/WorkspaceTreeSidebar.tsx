@@ -10,6 +10,7 @@ import {
 import type { Feature, Priority, Project } from "@prism/core";
 import { InlineDeleteButton } from "../common/InlineDeleteButton";
 import { PrismSelect } from "../common/PrismSelect";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 interface WorkspaceTreeSidebarProps {
   open: boolean;
@@ -95,10 +96,7 @@ export function WorkspaceTreeSidebar({
   return (
     <aside
       aria-label="项目与需求目录"
-      className="w-60 xl:w-64 shrink-0 border-r flex flex-col min-h-0 select-none surface-lowest"
-      style={{
-        borderColor: "var(--border)",
-      }}
+      className="w-full h-full flex flex-col min-h-0 select-none surface-lowest"
     >
       {/* Compact Single-Row Project Switcher (Antigravity calm style) */}
       <div className="px-2.5 pt-2.5 pb-2 space-y-2">
@@ -116,24 +114,32 @@ export function WorkspaceTreeSidebar({
               })),
             ]}
           />
-          <button
-            type="button"
-            onClick={() => setAddingProject((v) => !v)}
-            title="新建项目"
-            aria-label="新建项目"
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onCollapse}
-            title="收起左侧目录"
-            aria-label="收起左侧目录"
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer shrink-0"
-          >
-            <PanelLeftClose className="w-3.5 h-3.5" />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => setAddingProject((v) => !v)}
+                aria-label="新建项目"
+                className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>新建项目</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={onCollapse}
+                aria-label="收起左侧目录"
+                className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-ink-muted hover:text-ink cursor-pointer shrink-0"
+              >
+                <PanelLeftClose className="w-3.5 h-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>收起左侧目录</TooltipContent>
+          </Tooltip>
         </div>
 
         {addingProject && (
